@@ -131,19 +131,19 @@ test('the face is gone with the screen: Proceed, Back or leaving take the stage 
 test('Options → Mentat voice Off: the stage has no face, the portrait stays the still painting with its mouth shut', async () => {
   // no voice at all (a stage for something that is not spoken)
   let { stage } = build('ordos', ADVICE, {}, { voice: null });
-  assert.equal(stage.face, null);
+  assert.ok(stage.face === null, 'no face');
   assert.equal(art(stage).querySelector('.cpmf-head'), null);
   // the voice is there but silent: a fake that says it is not enabled, and the real one with the setting Off
   const silent = fakeVoice(ADVICE);
   silent.enabled = false;
   stage = mentatStage('ordos', { mentatName: 'Ammon', later: () => {}, voice: silent });
-  assert.equal(stage.face, null);
+  assert.ok(stage.face === null, 'no face');
   assert.equal(silent.listeners.line.size, 0, 'nobody listens to the voice');
   const off = new MentatVoice({ settings: { mentatVoice: false }, context: () => ({}), fetch: async () => ({ ok: false }), later: () => {} });
   stage = mentatStage('atreides', { mentatName: 'Cyril', later: () => {}, voice: off });
   const before = shape(stage.portrait);
   assert.equal(off.enabled, false);
-  assert.equal(stage.face, null);
+  assert.ok(stage.face === null, 'no face');
   assert.equal(off.say(['atreides/m1-briefing']), null, 'no line is ever made, so no face ever starts');
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(shape(stage.portrait), before, 'the portrait is exactly as portraits.js made it');

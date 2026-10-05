@@ -219,6 +219,7 @@ export function mentatStage(house, { mentatName, later, className = '', label = 
   };
   // the face is made ready while his first line loads, sleeps until it plays, rests between lines and ends when this
   // section leaves the page
-  if (voice) stage.face = attachMentatFace(stage, rigFor(house), { warm: true, ...faceOptions });
+  // with Options → Mentat voice Off he never speaks, so he gets no face: the still painting
+  if (voice?.enabled) stage.face = attachMentatFace(stage, rigFor(house), { warm: true, ...faceOptions });
   return stage;
 }
