@@ -21,6 +21,15 @@ export function matrix() {
   return games;
 }
 
+/** Observe computer openings without a player brain; these cases measure targeting, not survival or pacing. */
+export function passiveMatrix() {
+  const games = [];
+  for (const count of [3, 4]) for (const difficulty of ['normal', 'hard']) for (let seed = 1; seed <= 12; seed++) {
+    games.push({ id: `passive-${count}-${difficulty}-${seed}`, group: 'passive', size: 64, houses: count, difficulty, seed, passive: true });
+  }
+  return games;
+}
+
 /** Null end times are censored observations, never invented wins at the time limit. */
 export function summarize(results) {
   const counts = { under20: 0, inside20to40: 0, over40: 0, censored: 0 };
@@ -40,15 +49,21 @@ function stateHash(world) {
 /** Run unmodified world.step at 20 Hz; collect events without changing commands, AI or victory rules. */
 export function runGame(settings, minutes = 60) {
   const options = { seed: settings.seed, size: settings.size, difficulty: settings.difficulty, house: 'atreides',
-    opponents: houses.slice(1, settings.houses).map(house => ({ house, difficulty: settings.difficulty })), aiPlayer: true, allied: settings.allied ?? false };
+    opponents: houses.slice(1, settings.houses).map(house => ({ house, difficulty: settings.difficulty })), aiPlayer: settings.passive !== true, allied: settings.allied ?? false };
   const { world } = settings.mission ? setupMission(missionDef(settings.mission.house, settings.mission.number)) : setupSkirmish(options);
   const waves = [], kills = {}, checkpoints = [], invariantFailures = [];
+  const computers = [...world.houses.values()].filter(h => h.brain).map(h => h.id);
+  const opening = new Map();
   let moveFailed = 0;
   const started = performance.now();
   for (let n = 0, limit = Math.round(minutes * 60 * 20); n < limit && !world.outcome; n++) {
     world.step();
     for (const e of world.events.drain()) {
-      if (e.type === 'aiAttack') waves.push({ seconds: world.time, house: e.house, target: e.target, size: e.size });
+      if (e.type === 'aiAttack') {
+        const wave = { seconds: world.time, house: e.house, target: e.target, size: e.size };
+        waves.push(wave);
+        if (!opening.has(e.house)) opening.set(e.house, wave);
+      }
       if (e.type === 'moveFailed') moveFailed++;
       if ((e.type === 'unitDestroyed' || e.type === 'structureDestroyed') && e.by && e.by !== e.house) {
         const key = `${e.by}>${e.house}:${e.type}`; kills[key] = (kills[key] ?? 0) + 1;
@@ -58,6 +73,9 @@ export function runGame(settings, minutes = 60) {
     if (world.tick % 6000 === 0) invariantFailures.push(...checkInvariants(world).map(message => ({ tick: world.tick, message })));
   }
   return { settings, observedSeconds: world.time, endSeconds: world.outcome?.seconds ?? null,
+    playerHasBrain: !!world.houses.get('atreides')?.brain,
+    openingWaves: [...opening.values()], openingOnPlayer: [...opening.values()].filter(w => w.target === 'atreides').length,
+    openingComplete: computers.every(id => opening.has(id)),
     winner: world.outcome?.winner ?? null, draw: world.outcome?.draw ?? false,
     eliminations: Object.fromEntries([...world.houses.values()].map(h => [h.id, h.defeatedAt ?? null])),
     stateHash: stateHash(world), checkpoints, waves, kills, moveFailed, invariantFailures,
@@ -73,6 +91,7 @@ async function main() {
   let games = matrix();
   if (args.suite === 'defaults') games = games.filter(g => g.group === 'default');
   if (args.suite === 'pilot') games = games.slice(0, 1);
+  if (args.suite === 'passive') games = passiveMatrix();
   if (args.suite === 'guards') games = [
     ...[1, 7, 13].map(seed => ({ id: `two-${seed}`, seed, size: 64, houses: 2, difficulty: 'normal' })),
     ...[['atreides', 3], ['harkonnen', 6], ['ordos', 9]].map(([house, number]) => ({ id: `${house}-${number}`, mission: { house, number } })),
