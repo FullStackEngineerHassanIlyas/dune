@@ -193,3 +193,18 @@ test('a Palace puts its weapon at the top of the sidebar with a charging clock',
   world.spawnStructure('palace', 'ordos', 20, 20);
   assert.equal(sidebarModel(world, 'ordos').special.aim, false, 'the Saboteur needs no target');
 });
+
+test('the radar distinguishes locked technology, a missing Outpost and insufficient power', () => {
+  const { world, h } = base();
+  const hint = () => sidebarModel(world, h.id).radarHint;
+  h.techLevel = 1;
+  assert.match(hint(), /tech level/);
+  h.techLevel = 2;
+  assert.match(hint(), /Outpost/);
+  world.spawnStructure('outpost', h.id, 8, 4);
+  h.power = computePower(world, h.id);
+  assert.match(hint(), /Low power/);
+  world.spawnStructure('windtrap', h.id, 12, 4);
+  h.power = computePower(world, h.id);
+  assert.equal(hint(), '');
+});

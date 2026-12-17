@@ -99,12 +99,14 @@ test('enemy units and structures stay hidden outside the viewer\'s sight', () =>
   units.sync(world, 1, 0.016);
   structures.sync(world, 1000);
   assert.equal(units.views.get(enemy.id).handles[0].visible, false);
+  assert.equal(units.shadows.mesh.count, 1, 'no shadow of the hidden enemy');
   assert.equal(structures.views.get(yard.id).handles[0].visible, false);
   world.spawnUnit('trike', 'atreides', 29, 6);
   for (let i = 0; i < 5; i++) world.step();   // fog refreshes every five ticks
   units.sync(world, 1, 0.016);
   structures.sync(world, 1100);
   assert.equal(units.views.get(enemy.id).handles[0].visible, true);
+  assert.equal(units.shadows.mesh.count, 3);
   assert.equal(structures.views.get(yard.id).handles[0].visible, true);
 });
 
@@ -344,8 +346,15 @@ test('dispose takes every unit, structure and missile mesh off the scene', () =>
   missiles.sync(world, 1, () => 0);
   assert.ok(missiles.model, 'the Death Hand is in flight');
   assert.ok(scene.children.length > 0);
-  const meshes = [...units.models.values(), ...structures.models.values(), missiles.model].flatMap((m) => m.meshes);
-  const shared = new Set(meshes.flatMap((m) => [m.material, m.geometry]));   // shared with the next battle: must stay alive
+  const models = [...units.models.values(), ...structures.models.values(), missiles.model];
+  const meshes = models.flatMap((m) => m.meshes);
+  const shared = new Set(models.flatMap((m) => m.def.parts.map((p) => p.geometry)));
+  for (const mesh of meshes) shared.add(mesh.material);
+  const owned = new Set(meshes.map((m) => m.geometry).filter((g) => !shared.has(g)));
+  owned.add(units.shadows.mesh);
+  owned.add(units.shadows.geometry);
+  owned.add(units.shadows.material);
+  for (const resource of owned) resource.addEventListener('dispose', () => owned.delete(resource));
   const freedMeshes = new Set(), freedShared = new Set();
   for (const m of meshes) m.addEventListener('dispose', () => freedMeshes.add(m));
   for (const o of shared) o.addEventListener('dispose', () => freedShared.add(o));
@@ -356,6 +365,7 @@ test('dispose takes every unit, structure and missile mesh off the scene', () =>
   assert.ok(meshes.length > 0);
   assert.equal(freedMeshes.size, meshes.length, 'every instanced mesh is freed');
   assert.equal(freedShared.size, 0, 'the shared geometry and materials are spared');
+  assert.equal(owned.size, 0, 'the battle frees its own geometry views and contact shadows');
 });
 
 test('a gun turret turns smoothly between two ticks, not in one jump per tick', () => {   // it turns 10 degrees a tick: posed from the tick's end alone it stepped 20 times a second
@@ -420,4 +430,41 @@ test('the building under the pointer is the one whose body the pointer is on: st
   world.removeStructure(yard, 'sold');
   views.sync(world, 5100);
   assert.equal(aim(yard), null, 'nor has one that is sinking away');
+});
+
+test('scorch stays with its tank through growth and removal, never on the shared asset', () => {
+  const world = flatWorld(24, 24), scene = new THREE.Scene();
+  const views = new UnitViews(scene, new Heightfield(world.map, { sub: 2, seed: 1 }));
+  const tanks = Array.from({ length: 9 }, (_, i) => world.spawnUnit('combatTank', 'atreides', 2 + i, 5));
+  tanks.at(-1).hp *= 0.5;
+  views.sync(world, 1, 0);
+  const model = views.model('combatTank');
+  const paint = model.meshes.find(m => m.material.name === 'house');
+  const damage = paint.geometry.getAttribute('aDamage');
+  assert.equal(damage.array[8], 128);
+  assert.ok(model.def.parts.every(p => !p.geometry.hasAttribute('aDamage')));
+  world.removeUnit(tanks[0]);
+  views.sync(world, 1, 0);
+  assert.equal(damage.array[0], 128);
+  assert.equal(damage.array[1], 0);
+  const version = damage.version;
+  views.sync(world, 1, 0);
+  assert.equal(damage.version, version, 'unchanged damage needs no upload');
+  tanks.at(-1).hp = tanks.at(-1).maxHp;
+  views.sync(world, 1, 0);
+  assert.equal(damage.array[0], 0);
+  views.dispose();
+});
+
+test('contact shadows grow in one batch, skipping aircraft and indoor vehicles', () => {
+  const world = flatWorld(32, 32), scene = new THREE.Scene();
+  const views = new UnitViews(scene, new Heightfield(world.map, { sub: 2, seed: 1 }));
+  for (let i = 0; i < 22; i++) world.spawnUnit('infantry', 'atreides', 2 + i, 5);
+  world.spawnUnit('ornithopter', 'atreides', 3, 4);
+  world.spawnUnit('combatTank', 'atreides', 2, 4).inside = 1;
+  views.sync(world, 1, 0);
+  assert.equal(views.shadows.mesh.count, 66);
+  assert.ok(views.shadows.mesh.instanceMatrix.array.every(Number.isFinite));
+  views.dispose();
+  assert.equal(scene.children.length, 0);
 });

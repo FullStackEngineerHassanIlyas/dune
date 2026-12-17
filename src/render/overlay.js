@@ -1,7 +1,7 @@
 // 2D overlay (spec §5.6): C&C white corner brackets, health bars, spice bars, group numbers, drag box and
 // order markers, drawn over the 3D view every frame.
 import { onFoot } from '../data/units.js';
-import { builtStorage } from '../sim/economy.js';
+import { storageCapacity } from '../sim/economy.js';
 import { HARVEST_CAPACITY } from '../sim/harvest.js';
 import { modelDef, unitModelId } from './models/index.js';
 
@@ -136,11 +136,10 @@ function path(c, x, y, h, l) {
   }
 }
 
-/** How full a house's spice storage is, 0..1: the same for every Refinery and Silo, as storage is shared.
- *  Reads the starting allowance without ending it (storageCapacity does that inside the simulation). */
+/** How full a house's spice storage is, 0..1: the same for every Refinery and Silo, as storage is shared. */
 export function storageLevel(world, house) {
   if (!house) return 0;
-  const cap = Math.max(builtStorage(world, house.id), house.startBuffer ?? 0);
+  const cap = storageCapacity(world, house);
   return cap > 0 ? Math.min(1, house.credits / cap) : 0;
 }
 

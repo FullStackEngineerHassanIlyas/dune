@@ -6,12 +6,13 @@
 // themselves are drawn by render/worm-views.js (`others`), which also answers renderPos for them.
 import * as THREE from 'three';
 import { HOUSES } from '../../data/houses.js';
-import { onFoot } from '../../data/units.js';
+import { MOVE, onFoot } from '../../data/units.js';
 import { lerpAngle, wrapAngle, angleDiff } from '../../sim/geometry.js';
 import { unitVisibleTo } from '../../sim/fog.js';
 import { InstancedModel } from '../models/instancer.js';
 import { modelDef, unitModelId } from '../models/index.js';
-import { poseMatrix } from './pose.js';
+import { ContactShadows } from './contact-shadows.js';
+import { poseMatrix, scorch } from './pose.js';
 
 const SQUAD = [[0.1, 0], [-0.08, 0.11], [-0.08, -0.11]];
 const UP = { x: 0, y: 1, z: 0 };
@@ -46,6 +47,7 @@ export class UnitViews {
   constructor(scene, hf, { viewer = null } = {}) {
     this.scene = scene;
     this.hf = hf;
+    this.shadows = new ContactShadows(scene);
     this.viewer = viewer;
     this.models = new Map();
     this.views = new Map();
@@ -56,17 +58,24 @@ export class UnitViews {
 
   model(id) {
     let m = this.models.get(id);
-    if (!m) { m = new InstancedModel(modelDef(id), this.scene); this.models.set(id, m); }
+    if (!m) { m = new InstancedModel(modelDef(id), this.scene, { damageable: true }); this.models.set(id, m); }
     return m;
   }
 
-  sync(world, alpha, dt) {
+  sync(world, alpha, dt, frustum = null) {
     this.clock = (this.clock ?? 0) + dt;
+    this.shadows.mesh.count = 0;
     for (const u of world.units.values()) if (!this.views.has(u.id) && u.move !== 'worm') this.create(u);
     for (const [id, v] of this.views) if (!world.units.has(id)) this.destroy(id, v);
     for (const u of world.units.values()) { const v = this.views.get(u.id); if (v) this.pose(u, v, alpha, dt, world); }
+    const { count, instanceMatrix } = this.shadows.mesh;
+    if (count) {
+      instanceMatrix.clearUpdateRanges();
+      instanceMatrix.addUpdateRange(0, count * 16);
+      instanceMatrix.needsUpdate = true;
+    }
     this.poseFallen(dt);
-    for (const m of this.models.values()) m.update();
+    for (const m of this.models.values()) m.update(frustum);
   }
 
   create(u) {
@@ -127,6 +136,7 @@ export class UnitViews {
 
   /** Frees the instanced meshes; the shared model geometry and materials stay for the next battle. */
   dispose() {
+    this.shadows.dispose();
     for (const m of this.models.values()) m.dispose();
     this.models.clear();
     this.views.clear();
@@ -141,7 +151,7 @@ export class UnitViews {
 
   recoil(id) {
     const v = this.views.get(id);
-    if (v) v.recoil = 0.08;
+    if (v) v.recoil = 0.28;
   }
 
   pose(u, v, alpha, dt, world = null) {
@@ -165,7 +175,8 @@ export class UnitViews {
     v.alt = alt ?? 0;
     v.inside = !!u.inside && u.alt === undefined;   // held in a building; a load under its Carryall hangs in the open
     v.visible = !this.viewer || !world || unitVisibleTo(world, this.viewer, u);
-    v.recoil = Math.max(0, v.recoil - dt * 0.3);
+    v.recoil = Math.max(0, v.recoil - dt);
+    const kick = (v.recoil / 0.28) ** 2;
     if (v.house !== u.house) {
       v.house = u.house;
       v.color.set(tint(u));
@@ -206,13 +217,25 @@ export class UnitViews {
       if (v.handles.length > 1) { const [a, b] = SQUAD[k]; fx += cos * a - sin * b; fz += sin * a + cos * b; }
       const n = air ? banked : foot || u.alt !== undefined ? UP : clampTilt(this.hf.normalAt(fx, fz, this.normal));
       poseMatrix(h.matrix, fx, this.hf.heightAt(fx, fz) + 0.004 + lift, fz, heading, n);
+      if (h.visible && !air && !u.inside && !u.docked && lift === 0) {
+        this.shadows.add(h.matrix, foot ? 0.105 : v.model.def.radius);
+      }
+      // The suspension takes the kick along the gun axis, independent of chassis facing.
+      if (kick && v.model.def.nodes.barrel && !carried) {
+        h.matrix.elements[12] -= Math.cos(turret) * kick * 0.044;
+        h.matrix.elements[14] -= Math.sin(turret) * kick * 0.044;
+      }
       const p = h.params;
+      p.damage = foot ? 0 : scorch(u);
       p.turret = -wrapAngle(turret - heading);
-      p.barrel = -v.recoil;
+      p.barrel = -0.105 * kick;
+      if (v.model.def.nodes.launcher) p.launcher = v.model.def.nodes.launcher.value + kick * 0.15;
       p.wheel = -dist / (v.model.def.wheelRadius ?? 0.09);   // wheels roll without slipping
       p.tread = dist * 3.2;
       p.drum = dist * 6;
-      const swing = walking ? Math.sin(dist * 26 + k * 1.7) * 0.6 : 0;
+      const swing = foot && walking ? Math.sin(dist * 26 + k * 1.7) * 0.6 : 0;
+      // Lower the hips as the stride opens. Saboteurs follow a separate wall-climbing path.
+      if (u.move === MOVE.FOOT && walking) h.matrix.elements[13] -= 0.09 * (1 - Math.cos(swing));
       p.legL = swing;
       p.legR = -swing;
       p.flap = Math.sin(dist * 9) * 0.55;

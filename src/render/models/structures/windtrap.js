@@ -36,6 +36,11 @@ const shell = (r, h, p, color, front = false) => shape(front
 /** One wind-catcher: collar, intake pit and turbine, hood shell with ribs and lip, louvred mouth. */
 function cowl(b, x, z, r, h, fan) {
   const rc = r + 0.045;
+  // A service cap with a sunken centre and a copper rim on each intake.
+  b.add(MAT.METAL, cyl(0.086, 0.11, 0.032, 12, { p: [x, T + h + 0.04, z], color: BRONZE }));
+  b.add(MAT.PAINT, cyl(0.066, 0.064, 0.012, 12, { p: [x, T + h + 0.057, z], color: MOUTH }));
+  for (const dx of [-0.032, 0, 0.032]) b.add(MAT.METAL, box(0.016, 0.016, 0.124,
+    { p: [x + dx, T + h + 0.063, z], color: GOLD_LIGHT }));
   b.add(MAT.PAINT, ring(rc, r - 0.02, 0.045, 24, { p: [x, T, z], color: BRONZE }));
   b.add(MAT.METAL, torus(rc - 0.004, 0.008, 4, 24, { p: [x, T + 0.045, z], r: [Math.PI / 2, 0, 0], color: BRONZE_LIGHT }));
   const studs = [];
@@ -69,7 +74,7 @@ function cowl(b, x, z, r, h, fan) {
   // mouth: louvre slats across the opening under the brow
   for (let i = 0; i < 5; i++) {
     const y = h * (0.12 + i * 0.15), w = 2 * r * Math.sqrt(Math.max(0, 1 - (y / h) ** 2)) * 0.86;
-    b.add(MAT.PAINT, place(box(w, 0.01, 0.06, { r: [-0.7, 0, 0], color: 0x34343f }), { p: [x - Math.cos(SE) * 0.035, T + 0.04 + y, z - Math.sin(SE) * 0.035], r: [0, SE, 0] }));
+    b.add(MAT.PAINT, place(box(w, 0.018, 0.07, { r: [-0.7, 0, 0], color: PAL.machineLight }), { p: [x + Math.cos(SE) * 0.055, T + 0.04 + y, z + Math.sin(SE) * 0.055], r: [0, SE, 0] }));
   }
 }
 

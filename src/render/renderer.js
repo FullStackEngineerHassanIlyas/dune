@@ -8,10 +8,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { createSky, createEnvironment } from './sky.js';
-import { QUALITY, qualityPreset, pixelRatioFor, bloomSize } from './quality.js';
+import { BattleResolution, QUALITY, qualityPreset, pixelRatioFor, bloomSize } from './quality.js';
 import { createGradePass } from './grade-pass.js';
 
-export const SUN_DIRECTION = new THREE.Vector3(-0.55, 0.9, 0.42).normalize();
+// Raking light across the ripples and armour bevels; keep it on the lit side of the house paint.
+export const SUN_DIRECTION = new THREE.Vector3(-0.68, 0.92, -0.41).normalize();
 /** The battlefield's haze (sRGB hex). The menu's planet dives into the same colour, so the seam with the battle matches. */
 export const FOG_COLOR = 0xd9bb8e;
 
@@ -48,13 +49,13 @@ export class Renderer3D {
     this.scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0085);
     this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.5, 700);
 
-    this.sun = new THREE.DirectionalLight(0xfff0d6, 3.1);
+    this.sun = new THREE.DirectionalLight(0xffefd5, 3.35);
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 160;
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target);
-    this.hemi = new THREE.HemisphereLight(0xcfe0ff, 0xb0824c, 0.75);
+    this.hemi = new THREE.HemisphereLight(0xc2d9ff, 0xe4ae77, 0.87);
     this.scene.add(this.hemi);
     this.scene.environment = createEnvironment(r);
     this.scene.environmentIntensity = 0.55;
@@ -93,6 +94,7 @@ export class Renderer3D {
     const q = qualityPreset(name), live = !!this.quality, r = this.renderer, sun = this.sun;
     this.qualityName = QUALITY[name] ? name : 'medium';
     this.quality = q;
+    this.resolution = new BattleResolution();
     r.shadowMap.enabled = sun.castShadow = q.shadows > 0;
     if (sun.shadow.map && sun.shadow.mapSize.x !== q.shadows) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     if (q.shadows) sun.shadow.mapSize.set(q.shadows, q.shadows);
@@ -144,11 +146,18 @@ export class Renderer3D {
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(pr);
-    this.composer.setSize(w, h);
+    this.composer.setSize(Math.round(w * this.resolution.scale), Math.round(h * this.resolution.scale));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.width = w;
     this.height = h;
+  }
+
+  // The final pass still fills the canvas. HUD pixels, picking and the saved preset stay unchanged.
+  adaptResolution(dt, active, enabled) {
+    const previous = this.resolution.scale;
+    const scale = this.resolution.frame(dt, active, enabled);
+    if (scale !== previous) this.composer.setSize(Math.round(this.width * scale), Math.round(this.height * scale));
   }
 
   /** Keep the sun, its shadow frustum and the sky centred on the point the camera looks at. */

@@ -185,3 +185,23 @@ test('a shot that hits a sandworm throws sand, not metal sparks', () => {
   assert.equal(s.struckMetal(tank.x, tank.y), true, 'a tank still is');
   assert.equal(s.struckMetal(3.5, 3.5), true, 'a hit on nothing the map shows keeps the old answer');
 });
+
+test('tank and emplacement kick back and settle without moving their simulation positions', () => {
+  const { world, s } = stage();
+  const tank = world.spawnUnit('combatTank', 'atreides', 4, 10, { heading: 0 });
+  const gun = world.spawnStructure('turret', 'atreides', 5, 7);
+  s.prime(0);
+  for (const source of [tank, gun]) {
+    s.onEvent({ type: 'fired', kind: source.kind, id: source.id, x: source.x, y: source.y,
+      tx: 10, ty: source.y, projectile: 'shell', weapon: source === tank ? 'cannon' : 'turretGun' });
+  }
+  s.sync(1, 0.02, 20);
+  const a = s.unitViews.views.get(tank.id).handles[0], b = s.structureViews.views.get(gun.id).handles[0];
+  assert.ok(a.params.barrel < 0 && b.params.barrel < 0);
+  assert.ok(a.matrix.elements[12] < tank.x);
+  assert.equal(tank.x, 4.5);
+  s.sync(1, 0.3, 320);
+  assert.ok(a.params.barrel === 0 && b.params.barrel === 0);
+  assert.equal(a.matrix.elements[12], tank.x);
+  s.dispose();
+});

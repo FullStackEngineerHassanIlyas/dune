@@ -3,22 +3,32 @@
 export const STORAGE_WARNING_SECONDS = 15;
 export const POWER_WARNING_SECONDS = 20;
 
-export function builtStorage(world, houseId) {
-  let cap = 0;
-  for (const s of world.structures.values()) if (s.house === houseId && s.type.storage) cap += s.type.storage;
-  return cap;
+function stores(world, house) {
+  let refineries = 0, silos = 0;
+  for (const s of world.structures.values()) {
+    if (s.house !== house.id || !s.type.storage) continue;
+    if (s.typeId === 'silo') silos += s.type.storage;
+    else refineries += s.type.storage;
+  }
+  const base = Math.max(refineries, house.startBuffer ?? 0);
+  return { capacity: base + silos, refineries, allowance: base - refineries };
 }
 
-/** The starting credits count as storage until built storage exceeds them; then never again. */
+/** Only refineries replace the starting allowance. Silos always add their full advertised capacity. */
 export function storageCapacity(world, house) {
-  const built = builtStorage(world, house.id);
-  if (house.startBuffer && built > house.startBuffer) house.startBuffer = 0;
-  return Math.max(built, house.startBuffer ?? 0);
+  return stores(world, house).capacity;
 }
 
-/** The starting allowance ends for good the moment built storage passes it (not lazily at the next payment). */
+/** After sale, capture or destruction, only the effective reduction in capacity can cost spice. */
+export function storageLoss(world, house, lost) {
+  const { capacity: remaining, allowance } = stores(world, house);
+  const lostCapacity = lost.typeId === 'silo' ? lost.type.storage : Math.max(0, lost.type.storage - allowance);
+  return { remaining, lostCapacity };
+}
+
+/** Called on construction and capture, so HUD and AI reads have no side effects. */
 export function revokeStartBuffer(world, house) {
-  if (house?.startBuffer && builtStorage(world, house.id) > house.startBuffer) house.startBuffer = 0;
+  if (house?.startBuffer && stores(world, house).refineries > house.startBuffer) house.startBuffer = 0;
 }
 
 /** Adds credits up to the storage limit; the rest is lost with a warning. Returns what was added. */
@@ -55,10 +65,10 @@ export function clampToStorage(world, house) {
 
 /** Called after a refinery or silo was destroyed: the house loses that store's share of the spice it had in store.
  *  Credits above what the stores could hold are cash (refund), which no store held: they stay. */
-export function loseStorageShare(world, house, storage) {
-  const after = builtStorage(world, house.id), buffer = house.startBuffer ?? 0;
-  const capBefore = Math.max(after + storage, buffer), capAfter = Math.max(after, buffer);   // the starting allowance keeps holding what it held
-  if (capBefore > capAfter) house.credits = Math.max(0, house.credits - Math.min(house.credits, capBefore) * ((capBefore - capAfter) / capBefore));
+export function loseStorageShare(world, house, lost) {
+  const { remaining, lostCapacity } = storageLoss(world, house, lost);
+  const before = remaining + lostCapacity;
+  if (lostCapacity > 0) house.credits = Math.max(0, house.credits - Math.min(house.credits, before) * (lostCapacity / before));
 }
 
 export function computePower(world, houseId) {

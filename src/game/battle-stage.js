@@ -35,12 +35,14 @@ export class BattleStage {
   /**
    * world: the simulation. scene: where `root` goes. quality: the renderer's preset. viewer: the house
    * whose fog decides what shows (null: everything). sound: a SoundEngine, or null for silence.
-   * rig: required; only its `target` and `distance` are read, to keep dust and tracks near the camera.
+   * rig: target and distance for nearby effects, optional camera to cull off-screen models.
    * onShake(amount): big blasts. plainApron: the ground past the map's edge as bright as the map (the menu).
    */
   constructor({ world, scene, quality, viewer = null, sound = null, rig, onShake = () => {}, plainApron = false }) {
     Object.assign(this, { world, scene, viewer, sound, rig, onShake });
     this.root = new THREE.Group();
+    this.frustum = new THREE.Frustum();
+    this.viewProjection = new THREE.Matrix4();
     const hf = (this.hf = new Heightfield(world.map, { sub: terrainSubFor(world.map.w, quality), seed: world.map.seed }));
     this.heightAt = (x, z) => hf.heightAt(x, z);
     this.positionOf = (u) => this.unitViews.renderPos(u);   // worms included (UnitViews hands them to the worm views)
@@ -199,6 +201,9 @@ export class BattleStage {
         }
       }
       this.unitViews.recoil(e.id);
+    } else if (e.weapon === 'turretGun') {
+      this.structureViews.recoil(e.id);
+      reach = 0.58;
     }
     const c = Math.cos(dir), s = Math.sin(dir);
     x += c * reach - s * side;
@@ -244,10 +249,12 @@ export class BattleStage {
       this.terrain.setShroud(this.shroud.explored, this.shroud.visible);
       this.destruction.uncover();
     }
-    this.unitViews.sync(world, alpha, dt);
+    const camera = this.rig.camera;
+    const frustum = camera ? this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) : null;
+    this.unitViews.sync(world, alpha, dt, frustum);
     this.worms.sync(world, alpha, dt, this.seenAt, !this.catchingUp);
     this.blooms.sync(world, dt, this.exploredAt);
-    this.structureViews.sync(world, now, alpha);
+    this.structureViews.sync(world, now, alpha, frustum);
     if (dt > 0) this.combatEffects(dt, alpha);
     this.missiles.sync(world, alpha, this.heightAt, this.seenAt);
     this.ambient(dt, now);
@@ -284,20 +291,26 @@ export class BattleStage {
     const puff = this.dustClock >= 0.09;
     if (puff) this.dustClock = 0;
     for (const u of w.units.values()) {
-      if (onFoot(u.move) || u.move === 'worm') continue;   // a worm's wake is its own (render/worm-views.js)
+      if (!u.isGround || onFoot(u.move) || u.move === 'worm') continue;
+      if (u.inside || u.docked) { this.trackFrom.delete(u.id); continue; }
       const i = map.idx(u.tx, u.ty);
       const soft = (map.ground[i] === G.SAND || map.ground[i] === G.DUNE) && !map.concrete[i];
       const p = this.unitViews.renderPos(u);
       if (!nearCamera(p.x, p.z, rig.target.x, rig.target.z, rig.distance)) continue;
       const visible = this.seen(p.x, p.z);
-      if (u.step && soft) {
+      if (u.step && soft && visible) {
+        const wheeled = u.move === 'wheeled', width = wheeled ? 0.39 : 0.48;
         const last = this.trackFrom.get(u.id);
         if (!last || Math.hypot(p.x - last.x, p.z - last.z) > 0.3) {
-          if (last && visible) this.terrain.decals?.track(p.x, p.z, u.heading, u.move === 'wheeled' ? 0.2 : 0.28, u.move === 'wheeled' ? 0.035 : 0.05);
+          if (last) this.terrain.decals?.track(p.x, p.z, u.heading, width, wheeled ? 0.085 : 0.14);
           this.trackFrom.set(u.id, { x: p.x, z: p.z });
         }
-        if (puff && visible) this.effects.dust(p.x - Math.cos(u.heading) * 0.35, this.heightAt(p.x, p.z) + 0.08, p.z - Math.sin(u.heading) * 0.35, u.move === 'wheeled' ? 0.9 : 0.7);
-      } else if (!u.step) this.trackFrom.delete(u.id);
+        if (puff) {
+          // Alternate the rear wheels, keeping the original particle rate.
+          const c = Math.cos(u.heading), s = Math.sin(u.heading), side = (Math.floor(u.distance * 5) % 2 ? 1 : -1) * width / 2;
+          this.effects.dust(p.x - c * 0.35 - s * side, this.heightAt(p.x, p.z) + 0.08, p.z - s * 0.35 + c * side, wheeled ? 0.93 : 0.82);
+        }
+      } else this.trackFrom.delete(u.id);
       if (puff && visible && u.harvest?.state === 'harvesting') {
         this.effects.dust(p.x + Math.cos(u.heading) * 0.45, this.heightAt(p.x, p.z) + 0.1, p.z + Math.sin(u.heading) * 0.45, 1.2);
       }

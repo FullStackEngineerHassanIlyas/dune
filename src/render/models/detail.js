@@ -159,6 +159,17 @@ export function foundation(b, w, h, { plate = PAL.slab, rim = PAL.slabRim, base 
   b.add(MAT.PAINT, box(w - 0.02, 0.1, h - 0.02, { p: [0, -0.02, 0], color: base }));
   b.add(MAT.PAINT, cbox(w - 0.03, 0.05, h - 0.03, 0.03, { p: [0, 0.03, 0], color: rim }));
   b.add(MAT.PAINT, box(w - 0.13, 0.008, h - 0.13, { p: [0, 0.054, 0], color: plate }));
+  // Recessed expansion joints and high-visibility corner guards on the large pads.
+  if (w > 1 && h > 1) {
+    for (let i = 1; i < w; i++) b.add(MAT.PAINT, box(0.018, 0.004, h - 0.14, { p: [i - w / 2, 0.057, 0], color: base }));
+    for (let i = 1; i < h; i++) b.add(MAT.PAINT, box(w - 0.14, 0.004, 0.018, { p: [0, 0.058, i - h / 2], color: base }));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (w / 2 - 0.079), z = sz * (h / 2 - 0.079);
+      b.add(MAT.PAINT, box(0.27, 0.03, 0.08, { p: [x - sx * 0.095, 0.064, z], color: PAL.navy }));
+      for (const dx of [0, 0.09, 0.18]) b.add(MAT.PAINT, box(0.044, 0.008, 0.084,
+        { p: [x - sx * dx, 0.08, z], r: [0, sx * sz * 0.42, 0], color: PAL.amber }));
+    }
+  }
 }
 export const FOUNDATION_TOP = 0.058;
 

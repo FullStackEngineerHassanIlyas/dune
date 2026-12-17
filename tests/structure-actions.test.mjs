@@ -68,6 +68,18 @@ test('cash above full storage survives the sale of a building that stores nothin
   assert.equal(h.credits, 1405 + 150);
 });
 
+test('selling a refinery covered by the starting allowance preserves silo contents and cash', () => {
+  const { world, h } = world1();
+  h.startBuffer = 3000;
+  const refinery = world.spawnStructure('refinery', h.id, 2, 2);
+  const silo = world.spawnStructure('silo', h.id, 6, 2);
+  const balance = h.startBuffer + silo.type.storage + 75;
+  h.credits = balance;
+  world.issue(h.id, { type: 'sell', structureId: refinery.id });
+  world.step();
+  assert.equal(h.credits, balance + refinery.type.cost / 2);
+});
+
 test('a sold store never takes more than it could hold', () => {
   const { world, h } = world1();
   h.startBuffer = 0;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUALITY, QUALITY_ORDER, qualityPreset, lowerQuality, pixelRatioFor, bloomSize } from '../src/render/quality.js';
+import { QUALITY, QUALITY_ORDER, qualityPreset, lowerQuality, pixelRatioFor, bloomSize, BattleResolution } from '../src/render/quality.js';
 
 // spec §8: Preset | Shadows | Anti-aliasing | Bloom | Particles | Pixel ratio
 test('the presets follow the spec §8 table', () => {
@@ -58,4 +58,24 @@ test('cost falls from High to Low on every axis', () => {
   for (const key of ['shadows', 'particles', 'pixelRatio', 'bloomRes', 'flashLights', 'shadowRadius']) {
     assert.ok(low[key] <= medium[key] && medium[key] <= high[key], key);
   }
+});
+
+test('sustained frame drops ease the render load and steady recovery restores detail', () => {
+  const resolution = new BattleResolution();
+  const play = (fps, seconds) => {
+    for (let i = 0; i < fps * seconds; i++) resolution.frame(1 / fps, true);
+    return resolution.scale;
+  };
+  assert.equal(play(30, 1), 1);
+  resolution.frame(5, true);   // a stall interrupts sampling
+  assert.equal(play(30, 1), 1);
+  resolution.frame(1 / 5, false);   // paused or hidden
+  assert.equal(play(30, 1), 1);
+  assert.equal(play(30, 1), 0.85);
+  assert.equal(play(30, 6), 0.7);
+  assert.equal(play(50, 7), 0.7, 'hold near the target');
+  assert.equal(play(60, 6), 0.85);
+  assert.equal(play(60, 6), 1);
+  assert.equal(play(15, 2), 0.7);
+  assert.equal(resolution.frame(1 / 30, true, false), 1, 'disabling the check restores the preset');
 });

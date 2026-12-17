@@ -8,7 +8,7 @@ import { h } from './dom.js';
 const ON_OFF = [[true, 'On'], [false, 'Off']];
 export const OPTION_ROWS = [
   { key: 'quality', label: 'Graphics', choices: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], note: 'Takes effect in the next battle.' },
-  { key: 'perfCheck', label: 'Frame-rate check', choices: ON_OFF, note: 'Offers a lower graphics setting when a battle runs below 40 frames a second.' },
+  { key: 'perfCheck', label: 'Frame-rate check', choices: ON_OFF, note: 'Adjusts battle resolution during slowdowns and offers a lower preset if play stays below 40 fps.' },
   { key: 'scheme', label: 'Mouse scheme', choices: [['classic', 'Classic'], ['modern', 'Modern']],
     notes: { classic: 'Classic (C&C 1995): left click selects and gives orders, right click deselects.', modern: 'Modern: left click selects, right click gives orders.' } },
   { key: 'edgeScroll', label: 'Edge scrolling', choices: ON_OFF, note: 'Push the pointer against a screen edge; it keeps scrolling past the edge.' },
@@ -25,6 +25,7 @@ export const OPTION_ROWS = [
   { key: 'musicMode', label: 'Battle music', choices: [['sega', 'Sega'], ['adaptive', 'Adaptive']],
     notes: { sega: 'Like the Sega game: the battle tunes play one after another in random order.', adaptive: 'Calm music in peace; battle music takes over when fighting starts near your forces.' } },
   { key: 'mentatVoice', label: 'Mentat voice', choices: ON_OFF, note: 'Your Mentat speaks his briefings, advice and verdicts, and the words follow his voice; →, Space or a click on the words reads on.' },
+  { key: 'openingGuide', label: 'Skirmish guide', choices: ON_OFF, note: 'Show how to deploy the MCV and build your first Spice Refinery.' },
   { key: 'intro', label: 'Intro', choices: ON_OFF, note: 'The opening before the title. Any key or click skips it.' },
 ];
 
@@ -36,26 +37,33 @@ export function changeSetting(settings, key, value, storage) {
 
 export function optionsPanel(settings, { onChange = () => {}, rows = OPTION_ROWS } = {}) {
   const el = h('div', { class: 'dm-options' });
-  const render = () => {
-    el.replaceChildren(...rows.map((row) => {
-      const value = settings[row.key];
-      const note = row.notes?.[value] ?? row.note;
-      let control;
-      if (row.range) {
-        const [min, max, step] = row.range;
-        const out = h('output', {}, row.format(value));
-        const input = h('input', { type: 'range', min, max, step, value, 'aria-label': row.label, oninput: () => { out.textContent = row.format(Number(input.value)); },
-          onchange: () => { changeSetting(settings, row.key, Number(input.value)); onChange(row.key, settings[row.key]); render(); } });
-        control = h('div', { class: 'dm-range' }, input, out);
-      } else {
-        control = h('div', { class: 'dm-seg', role: 'group', 'aria-label': row.label }, row.choices.map(([v, text]) =>
-          h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), dataset: { key: row.key },
-            onclick: () => { changeSetting(settings, row.key, v); onChange(row.key, settings[row.key]); render(); } }, text)));
-      }
-      return h('div', { class: 'dm-row' }, h('span', { class: 'dm-label' }, row.label), h('div', { class: 'dm-control' }, control, note && h('small', {}, note)));
-    }));
-  };
-  render();
+  el.append(...rows.map((row) => {
+    const value = settings[row.key];
+    const note = row.notes?.[value] ?? row.note;
+    const help = note && h('small', {}, note);
+    let control;
+    if (row.range) {
+      const [min, max, step] = row.range;
+      const out = h('output', {}, row.format(value));
+      const input = h('input', { type: 'range', min, max, step, value, 'aria-label': row.label, oninput: () => { out.textContent = row.format(Number(input.value)); },
+        onchange: () => { changeSetting(settings, row.key, Number(input.value)); onChange(row.key, settings[row.key]); out.textContent = row.format(settings[row.key]); } });
+      control = h('div', { class: 'dm-range' }, input, out);
+    } else {
+      control = h('div', { class: 'dm-seg', role: 'group', 'aria-label': row.label }, row.choices.map(([v, text]) =>
+        h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), dataset: { key: row.key },
+          onclick: () => {
+            changeSetting(settings, row.key, v);
+            for (const [i, button] of [...control.children].entries()) {
+              const selected = row.choices[i][0] === settings[row.key];
+              button.className = selected ? 'on' : '';
+              button.setAttribute('aria-pressed', String(selected));
+            }
+            if (help && row.notes) help.textContent = row.notes[settings[row.key]];
+            onChange(row.key, settings[row.key]);
+          } }, text)));
+    }
+    return h('div', { class: 'dm-row' }, h('span', { class: 'dm-label' }, row.label), h('div', { class: 'dm-control' }, control, help));
+  }));
   return el;
 }
 

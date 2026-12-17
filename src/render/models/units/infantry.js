@@ -21,7 +21,7 @@ const taper = ([y0, x0, z0, d0 = 0], [y1, x1, z1, d1 = 0], o) => hull([
 ], o);
 
 /** A band of a sphere (visors, hoods): phi centred on +x spanning `wide`, theta (from the top) between t0 and t1. */
-const band = (r, wide, t0, t1, o, seg = 10) => shape(new THREE.SphereGeometry(r, seg, 3, Math.PI - wide / 2, wide, t0, t1 - t0), o);
+const band = (r, wide, t0, t1, o, seg = 10, rows = 3) => shape(new THREE.SphereGeometry(r, seg, rows, Math.PI - wide / 2, wide, t0, t1 - t0), o);
 
 const STYLES = {
   soldier: { k: 1, hip: 0.115, lean: 0, suit: 1, legs: 0.62, gear: 'rifle', head: 'helmet', pack: true },
@@ -61,6 +61,11 @@ function figure(name, style) {
   if (pack) {
     U(MAT.HOUSE, taper([0.026, 0.017, 0.032 * sz, -0.045 * sx], [0.086, 0.015, 0.03 * sz, -0.043 * sx], DARKER));
     U(MAT.HOUSE, cyl(0.012, 0.012, 0.07 * sz, 6, { p: [-0.045 * sx, 0.093, 0], r: [Math.PI / 2, 0, 0], color: grey(suit * 0.45) }));
+    for (const s of [-1, 1]) {
+      U(MAT.DARK, box(0.042, 0.014, 0.009, { p: [-0.044 * sx, 0.1, s * 0.019], color: BOOT }));
+      U(MAT.METAL, box(0.024, 0.013, 0.011, { p: [0.001, sy + (pads ? 0.029 : 0.019), s * sh], color: PAL.offWhite }));
+    }
+    U(MAT.DARK, rod([-0.05, 0.095, -0.026], [-0.065, 0.164, -0.026], 0.0025, 4, { color: PAL.gunmetal }));
   }
   if (cloak) U(MAT.HOUSE, hull([[-0.03, 0.092, -0.036], [-0.03, 0.092, 0.036], [0.004, 0.086, -0.056], [0.004, 0.086, 0.056], [-0.036, 0.07, -0.058], [-0.036, 0.07, 0.058],
     [-0.066, -0.056, -0.05], [-0.066, -0.056, 0.05], [-0.024, -0.05, -0.07], [-0.024, -0.05, 0.07], [-0.048, -0.062, 0]], { color: grey(0.62) }));
@@ -75,7 +80,10 @@ function figure(name, style) {
   const hood = head === 'hood' || head === 'cowl';
   U(hood ? MAT.DARK : MAT.HOUSE, sphere(hr, 10, { p: [0.003, hy, 0], s: [1.05, 0.95, 1], color: hood ? VISOR : 0xffffff }));
   if (head === 'helmet') U(MAT.HOUSE, torus(hr * 1.02, 0.005, 3, 10, { p: [0.003, hy - 0.006, 0], r: [Math.PI / 2, 0, 0], color: grey(0.8) }));
-  if (!hood) U(MAT.DARK, band(hr * 1.04, head === 'dome' ? 2.2 : 1.9, 1.35, 1.75, { p: [0.003, hy, 0], s: [1.05, 0.95, 1], color: VISOR }));
+  if (!hood) {
+    U(MAT.DARK, band(hr * 1.04, head === 'dome' ? 2.2 : 1.9, 1.18, 1.78, { p: [0.003, hy, 0], s: [1.05, 0.95, 1], color: VISOR }));
+    U(MAT.METAL, band(hr * 1.06, 1.52, 1.24, 1.46, { p: [0.003, hy, 0], s: [1.05, 0.95, 1], color: PAL.gold }, 6, 1));
+  }
   if (hood) {
     U(MAT.HOUSE, band(hr * 1.14, Math.PI * 2 - (head === 'cowl' ? 2.1 : 1.6), 0, 2.3, { p: [-0.002, hy + 0.002, 0], r: [0, Math.PI, 0], color: grey(head === 'cowl' ? suit * 1.4 : 0.85) }, 14));
     U(MAT.HOUSE, hull([[-0.03, hy + 0.02, 0], [-0.052, hy - 0.004, 0], [-0.02, hy - 0.02, -0.02], [-0.02, hy - 0.02, 0.02], [-0.02, hy + 0.025, -0.012], [-0.02, hy + 0.025, 0.012]], { color: grey(head === 'cowl' ? suit : 0.72) }));

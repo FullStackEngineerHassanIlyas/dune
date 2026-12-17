@@ -464,3 +464,62 @@ test('a saved campaign is saved in the versioned shape', async () => {
   assert.equal(saved.version, VERSION);
   assert.deepEqual(saved.houses.harkonnen, { mission: 1, best: {} });
 });
+
+test('two menus sharing a save preserve other houses, best scores and deliberate restarts', () => {
+  const store = memoryStore();
+  const a = rig({ store }).menu.campaign, b = rig({ store }).menu.campaign;
+  const win = (tab, mission, score) => tab.apply({ type: 'result', result: { house: 'atreides', mission, score, won: true } });
+  const join = (tab, house) => { tab.apply({ type: 'pick', house }); tab.apply({ type: 'join' }); };
+  const saved = () => JSON.parse(store.data[KEY]).houses;
+  win(a, 6, 120);
+  join(b, 'ordos');
+  assert.equal(saved().atreides.mission, 7);
+  win(a, 9, 200);
+  win(b, 6, 90);
+  assert.equal(saved().ordos.mission, 1);
+  assert.equal(saved().atreides.mission, 10);
+  join(b, 'atreides');
+  assert.deepEqual(saved().atreides, { mission: 1, best: { 6: 120, 9: 200 }, won: true });
+});
+
+test('a failed save stays playable and is retried against the latest progress', () => {
+  const store = memoryStore(), write = store.setItem;
+  const a = rig({ store }).menu.campaign, b = rig({ store }).menu.campaign;
+  store.setItem = () => { throw new Error('full'); };
+  a.apply({ type: 'result', result: { house: 'ordos', mission: 2, score: 30, won: true } });
+  assert.equal(a.saved, false);
+  assert.equal(a.progress.houses.ordos.mission, 3);
+  store.setItem = write;
+  b.apply({ type: 'pick', house: 'atreides' });
+  b.apply({ type: 'join' });
+  a.apply({ type: 'result', result: { house: 'ordos', mission: 3, score: 40, won: true } });
+  const { houses } = JSON.parse(store.data[KEY]);
+  assert.deepEqual(houses.ordos.best, { 2: 30, 3: 40 });
+  assert.equal(houses.atreides.mission, 1);
+});
+
+test('the browser lock covers the read and write, including actions queued before it opens', async (t) => {
+  const { CampaignScreens } = await import('../src/ui/campaign/index.js');
+  const store = memoryStore(), pending = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const before = globalThis.localStorage;
+  t.after(() => {
+    globalThis.localStorage = before;
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  });
+  globalThis.localStorage = store;
+  const locks = { request(key, write) { assert.equal(key, KEY); pending.push(write); return Promise.resolve(); } };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks } });
+  const a = new CampaignScreens({}, { voice: null }), b = new CampaignScreens({}, { voice: null });
+  const win = (tab, house, mission) => tab.apply({ type: 'result', result: { house, mission, score: 50, won: true } });
+  win(a, 'atreides', 1);
+  win(b, 'ordos', 3);
+  win(a, 'atreides', 2);
+  assert.equal(pending.length, 2);
+  assert.equal(store.getItem(KEY), null);
+  for (const write of pending) write();
+  const { houses } = JSON.parse(store.getItem(KEY));
+  assert.deepEqual(houses.atreides.best, { 1: 50, 2: 50 });
+  assert.equal(houses.ordos.mission, 4);
+});

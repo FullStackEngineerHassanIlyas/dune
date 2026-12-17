@@ -3,6 +3,7 @@
 import { readParams } from '../core/params.js';
 import { loadSettings } from '../core/settings.js';
 import { setupSkirmish, skirmishOptions } from '../game/setup.js';
+import { OpeningGuide } from '../ui/opening-guide.js';
 import { GameView } from '../game/game-view.js';
 import { placeStructure, findPlacement } from '../sim/placement.js';
 
@@ -26,6 +27,7 @@ export async function start({ search }) {
   const focus = params.str('focus') === 'rival' ? 1 : params.num('focus', 0);   // screenshots of a computer's base: focus=rival or its number
   const look = starts[Math.max(0, Math.min(starts.length - 1, Math.floor(focus)))];
   const view = new GameView({ world, house, settings, params, focus: { x: look.x + 0.5, z: look.y + 2.5 } });
+  view.guide = new OpeningGuide(view);
   view.start();
   return view;
 }

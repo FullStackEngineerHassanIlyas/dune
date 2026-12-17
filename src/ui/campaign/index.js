@@ -10,7 +10,7 @@
 import { h } from '../dom.js';
 import { HOUSES } from '../../data/houses.js';
 import { SCREENS, SEGA_ORDER, step, resolveScreen, backOf } from '../../campaign/flow.js';
-import { loadProgress, saveProgress, continues, finished, DONE } from '../../campaign/progress.js';
+import { KEY, loadProgress, updateProgress, continues, finished, DONE } from '../../campaign/progress.js';
 import { readResult, sampleResult, MISSIONS, missionNumber } from '../../campaign/result.js';
 import { completionPassword, normalisePassword, PASSWORD_LENGTH } from '../../campaign/passwords.js';
 import { loadWords } from './words.js';
@@ -45,6 +45,12 @@ export class CampaignScreens {
     Object.assign(this, { menu, settings, music, shell, backdrop, store, load });
     this.voice = voice !== undefined ? voice : new MentatVoice({ settings, duck: (on) => this.music?.duck?.(on) });
     this.progress = loadProgress(store);
+    this.pendingSaves = [];
+    if (store === undefined) globalThis.addEventListener?.('storage', (event) => {
+      if ((event.key !== KEY && event.key !== null) || this.pendingSaves.length) return;
+      this.progress = loadProgress();
+      if (menu.screen === 'campaign' && !menu.el.hidden) menu.go('campaign');
+    });
     this.saved = null;          // false once a save failed (private window): the hub says so
     this.state = { screen: 'campaign' };
     this.result = null;         // the result the results or defeat screen shows
@@ -107,11 +113,37 @@ export class CampaignScreens {
 
   /** One flow step; saves when the flow says so. */
   apply(action) {
-    const out = step(this.progress, this.state, action);
+    const previous = this.state;
+    const out = step(this.progress, previous, action);
     this.progress = out.progress;
     this.state = out.state;
-    if (out.save) this.saved = saveProgress(this.progress, this.store);
+    if (out.save) {
+      this.pendingSaves.push({ previous, action });
+      this.flushSaves();
+    }
     return out;
+  }
+
+  /** Replay just our changes on the latest save. The menu can carry on while another tab holds the lock. */
+  flushSaves() {
+    if (this.saving) return;
+    const write = () => {
+      this.saving = false;
+      const next = updateProgress((progress) => {
+        for (const { previous, action } of this.pendingSaves) progress = step(progress, previous, action).progress;
+        return progress;
+      }, this.store);
+      this.saved = !!next;
+      if (next) {
+        this.pendingSaves.length = 0;
+        this.progress = next;
+      }
+    };
+    let locks;
+    try { if (this.store === undefined) locks = globalThis.navigator?.locks; } catch { /* blocked storage */ }
+    if (!locks) return write();
+    this.saving = true;
+    locks.request(KEY, write).catch(() => { if (this.saving) write(); });
   }
 
   /** One flow step, then its screen (or the battle). */

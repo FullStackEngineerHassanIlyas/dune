@@ -125,3 +125,19 @@ test('the game menu keeps Esc and F10 and lets Tab and Enter work its buttons', 
   menu.onKey('F10');
   assert.equal(closed, 1, 'Esc or F10 on the main page closes');
 });
+
+test('a hosted battle keeps current menu choices across failed writes and restart', (t) => {
+  const before = globalThis.window;
+  t.after(() => { if (before === undefined) delete globalThis.window; else globalThis.window = before; });
+  const store = { getItem: () => JSON.stringify(DEFAULTS), setItem() { throw new Error('quota'); } };
+  const settings = { ...DEFAULTS, sound: false, gameSpeed: 'fast', scheme: 'modern', quality: 'low' };
+  const shell = { settings, updateSettings: (source, clean) => { assert.equal(source, globalThis.window); Object.assign(settings, clean); } };
+  globalThis.window = { parent: { __duneShell: shell } };
+  const battle = loadSettings(readParams(''), store);
+  assert.deepEqual(battle, settings);
+  assert.notEqual(battle, settings);
+  changeSetting(battle, 'voiceVolume', 0, store);
+  assert.equal(settings.voiceVolume, 0);
+  assert.equal(loadSettings(null, store).voiceVolume, 0);
+  assert.equal(loadSettings(readParams('?sound=1'), store).sound, true);
+});

@@ -117,13 +117,14 @@ test('other houses\' alerts, own-goal hits and chatter do not move the jump poin
 test('battles relay every event GameView handles to the controller, so Space has an alert to jump to', () => {
   const { world, c, looked } = setup();
   const handled = [];
-  const view = { controller: c, onEvent(e) { handled.push([this, e]); }, handleEvents() { for (const e of world.events.drain()) this.onEvent(e); } };
+  const view = { controller: c, onEvent(e, spot) { handled.push([this, e, spot]); }, handleEvents() { for (const e of world.events.drain()) this.onEvent(e); } };
   c.listenTo(view);
   world.events.drain();   // the set-up's own events
   world.events.push('eva', { house: 'atreides', key: 'wormsign', text: 'Warning! Wormsign!', x: 7.5, y: 8.5 });
   view.handleEvents();
   assert.equal(handled.length, 1, 'GameView still handles it');
   assert.equal(handled[0][0], view, 'as itself');
+  assert.deepEqual(handled[0][2], { at: true, x: 7.5, z: 8.5 });
   c.onKey(' ', 'Space', NONE);
   assert.deepEqual(looked.at(-1), [7.5, 8.5]);
 });

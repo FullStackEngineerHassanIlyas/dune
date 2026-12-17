@@ -87,7 +87,7 @@ export function transferStructure(world, s, to) {
   if (from) s.seenBy = (s.seenBy ?? 0) | (1 << from.slot);   // its former owner keeps it on the map as last seen
   for (const id of [s.dockedBy, s.occupant]) if (id && world.units.has(id)) transferUnit(world, world.units.get(id), to);
   if (s.type.storage) {
-    if (from) loseStorageShare(world, from, s.type.storage);
+    if (from) loseStorageShare(world, from, s);
     if (next) revokeStartBuffer(world, next);
   }
 }
