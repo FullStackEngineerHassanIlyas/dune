@@ -282,7 +282,7 @@ export class Controller {
    *  well. main.js calls it for the battle scenes, at once, so not even the first frame's events are missed. */
   listenTo(view) {
     const onEvent = view.onEvent;
-    view.onEvent = (e) => { onEvent.call(view, e); this.noteEvent(e); };
+    view.onEvent = (e) => onEvent.call(view, e, this.noteEvent(e));
   }
 
   /** A simulation event (GameView hands each one over, see listenTo): keeps where the latest alert for Space happened. No allocation. */
@@ -295,6 +295,8 @@ export class Controller {
     else if (e.type === 'eva') {
       if (Number.isFinite(e.x) && Number.isFinite(e.y)) setSpot(this.alert, e.x, e.y);
       else if (ALERTS.has(e.key) && this.hurt.at) setSpot(this.alert, this.hurt.x, this.hurt.z);
+      else return;
+      return this.alert;
     }
   }
 

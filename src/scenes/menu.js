@@ -66,7 +66,7 @@ function flyover(settings, seed) {
  * register theirs through on() (e.g. a mission's result) — and the menu's music follows the battle's end. A won
  * mission's Carryalls ('fanfare') start its house's victory theme on the menu's music (resting while the battle is
  * paused or muted), and back from the battle (quit) it plays on into the campaign's results, one fanfare; anywhere
- * else the menu's music starts again. The battle's options come first: reload() reads them as saved.
+ * else the menu's music starts again. The battle's options come first: reload() reads its session copy, even when storage is blocked.
  * close(screen): the frame away and the backdrop back; show(screen): the menu screen.
  */
 export function battleShell({ music, settings, reload, close, show }) {
@@ -112,7 +112,9 @@ export async function start({ search }) {
     ])).catch((err) => console.warn('local files:', err));
   }
 
+  let battleSettings;
   const launch = (query) => {
+    battleSettings = { ...settings };
     menu.hide();
     backdrop.stop();
     music.leave();   // the battle in the frame has music of its own
@@ -139,7 +141,7 @@ export async function start({ search }) {
   };
   // back from a battle: to the title, or to the screen the battle asked for (a campaign screen); the battle's
   // messages ('quit', 'fanfare', and the campaign screens' own through shell.on) to their handlers
-  const { quit, handle, on } = battleShell({ music, settings, reload: () => loadSettings(params),
+  const { quit, handle, on } = battleShell({ music, settings, reload: () => battleSettings,
     close: (screen) => {
       frame?.remove();
       frame = null;
@@ -151,7 +153,13 @@ export async function start({ search }) {
       backdrop.start();
     },
     show: (screen) => { menu.show(screen); window.focus(); } });
-  const shell = { launch, quit, on };
+  const shell = {
+    launch, quit, on,
+    get settings() { return battleSettings; },
+    updateSettings(source, values) {
+      if (frame?.contentWindow === source) Object.assign(battleSettings, values);
+    },
+  };
 
   const menu = new MainMenu(document.getElementById('ui'), { settings, music, shell, backdrop, onStart: launch, onFullscreen: () => toggleFullscreen(), isFullscreen: () => isFullscreen(),
     // Pause background (WCAG 2.2.2), remembered; the flyover fallback cannot pause

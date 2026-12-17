@@ -34,6 +34,9 @@ ships arriving at Arrakis before the title. The main menu: campaign, skirmish se
 opponents with house and difficulty, tech level, worms, visibility, map size and seed, credits, speed),
 options, controls, original game files, credits and full screen; Esc in battle opens the game menu.
 
+In Skirmish, use a map seed from 1 to 999999 or leave it blank for a random map.
+Small maps hold two opponents. A third opponent waits in reserve until you choose a larger map.
+
 ## The opening
 
 The main menu starts like the Mega Drive release: a black screen asks for a key or a click (browsers only
@@ -144,7 +147,14 @@ opens any campaign screen (`campaign`, `campaign-house`, `campaign-join`, `campa
 Browsers may keep Ctrl + digit for switching tabs; Ctrl + Shift + digit always works.
 `?scheme=modern` swaps to right-click orders.
 
+The three most recent location alerts stay on screen for up to 15 seconds. Space centres the
+camera on the latest one. An online radar marks that spot for five seconds.
+
 ## Base building
+
+The first skirmish guide points out the MCV, then the Wind Trap and Spice Refinery.
+Choose **Skip guide** to dismiss it. Once you skip it or place a Refinery, you can bring it
+back from **Options → Skirmish guide**. If the radar is offline, its label tells you why.
 
 Deploy the MCV to get a Construction Yard; its sidebar strip then offers what the tech tree allows.
 Structures go on rock next to your base; tiles without your concrete cost hit points (the ghost shows
