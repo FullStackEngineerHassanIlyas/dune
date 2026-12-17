@@ -247,16 +247,17 @@ const GRUDGE = 120;   // seconds a raid on the base is remembered
 /**
  * The house the next wave goes for: the nearest, unless it is much better guarded than the wave is strong —
  * a bare rival a little further off comes first — and a house that raided the base lately before the others.
- * The last foe keeps a small edge, so waves do not swap targets on a whim. Independent four-house
- * armies answer an incoming rival first; otherwise they prefer a front not already taken by another army.
+ * The last foe keeps a small edge, so waves do not swap targets on a whim. Independent armies
+ * answer an incoming rival first, then find a free front. A three-house opening instead prefers
+ * a free front not already attacking us: a reciprocal pair would leave the third army no free target.
  */
 function chooseFoe(world, house, view, strength) {
   const b = house.brain;
   let rivals = sizeUpRivals(world, house.id, view.home);
   // Independent armies open different fronts instead of helping a rival finish the same exposed base.
-  // Two- and three-house games, authored missions and the allied-computers option keep the old path: with
-  // three houses, answering an attacker could join the wave a third house has already sent to its base.
-  if (!world.mission && !world.teams && world.houses.size >= 4 && rivals.length > 1) {
+  // Duels, missions and allied computers keep their existing path; four-house targeting remains V2.
+  const threeHouseOpening = world.houses.size === 3 && b.waves === 0;
+  if (!world.mission && !world.teams && world.houses.size >= 3 && rivals.length > 1) {
     const contested = new Set(), incoming = new Set();
     for (const other of world.houses.values()) {
       if (other.id === house.id || other.defeated || !other.brain) continue;
@@ -269,7 +270,10 @@ function chooseFoe(world, house, view, strength) {
     }
     const attackers = rivals.filter(r => incoming.has(r.house));
     const free = rivals.filter(r => !contested.has(r.house));
-    if (attackers.length) rivals = attackers;
+    const freeFlanks = free.filter(r => !incoming.has(r.house));
+    if (threeHouseOpening && freeFlanks.length) rivals = freeFlanks;
+    else if (threeHouseOpening && free.length) rivals = free;
+    else if (attackers.length) rivals = attackers;
     else if (free.length) rivals = free;
   }
   let best = null, bestCost = Infinity;

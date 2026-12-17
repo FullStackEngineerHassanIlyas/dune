@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matrix, passiveMatrix, summarize, runGame } from '../scripts/measure-ai.mjs';
+import { matrix, passiveMatrix, openingSummary, summarize, runGame } from '../scripts/measure-ai.mjs';
 
 test('passive-player coverage includes both house counts and difficulties for twelve seeds', () => {
   const games = passiveMatrix();
@@ -13,13 +13,20 @@ test('passive-player coverage includes both house counts and difficulties for tw
   }
 });
 
-test('a passive player has no brain and each rival contributes only its first wave to the opening', () => {
+test('a passive player has no brain and every rival opening is observed', () => {
   const result = runGame({ id: 'passive-check', seed: 1, size: 64, houses: 3, difficulty: 'hard', passive: true }, 9);
   assert.equal(result.playerHasBrain, false);
   assert.equal(result.openingComplete, true);
   assert.deepEqual(result.openingWaves.map(w => w.house).sort(), ['harkonnen', 'ordos']);
-  assert.ok(result.waves.length > result.openingWaves.length, 'later waves were observed but excluded');
   assert.equal(result.openingOnPlayer, result.openingWaves.filter(w => w.target === 'atreides').length);
+});
+
+test('opening summaries exclude repeated waves and flag an unobserved rival', () => {
+  const first = { house: 'harkonnen', target: 'atreides', seconds: 200 };
+  const second = { house: 'ordos', target: 'harkonnen', seconds: 201 };
+  assert.deepEqual(openingSummary([first, second, { house: 'ordos', target: 'atreides', seconds: 300 }], ['harkonnen', 'ordos']),
+    { openingWaves: [first, second], openingOnPlayer: 1, openingComplete: true });
+  assert.equal(openingSummary([first], ['harkonnen', 'ordos']).openingComplete, false);
 });
 
 test('the measurement matrix freezes forty legal games including twelve default four-house seeds', () => {

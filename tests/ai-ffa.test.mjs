@@ -136,3 +136,50 @@ test('a sandworm is no house: the AI sends nobody at it and bears it no grudge',
   assert.deepEqual(aimed, []);
   assert.notEqual(brain.grudge?.house, 'worm');
 });
+
+test('three-house rivals do not both open against the passive player between them', () => {
+  const world = flatWorld(72, 40, G.ROCK);
+  for (const [house, x] of [['harkonnen', 3], ['atreides', 33], ['ordos', 64]]) world.spawnStructure('constructionYard', house, x, 18);
+  for (const [house, x] of [['harkonnen', 6], ['ordos', 60]]) {
+    for (let k = 0; k < 6; k++) world.spawnUnit('combatTank', house, x, 12 + k * 2);
+    createBrain(world, house, 'normal').nextAttack = 0;
+    world.houses.get(house).credits = 0;
+  }
+  const waves = [];
+  runUntil(world, () => { waves.push(...world.events.drain().filter(e => e.type === 'aiAttack')); return waves.length === 2; }, 5);
+  assert.equal(waves.length, 2);
+  assert.equal(waves[0].target, 'atreides');
+  assert.notEqual(waves[1].target, waves[0].target);
+});
+
+test('answering an attacker does not join a third house already marching on that attacker', () => {
+  const { world, brain } = threeBases();
+  brain.grudge = { house: 'atreides', at: world.time };
+  for (const [house, target, x] of [['atreides', 'harkonnen', 48], ['ordos', 'atreides', 44]]) {
+    const unit = world.spawnUnit('combatTank', house, x, 16);
+    const other = createBrain(world, house, 'normal');
+    other.nextAttack = Infinity;
+    other.wave = [unit.id]; other.waveFoe[unit.id] = target;
+    world.houses.get(house).credits = 0;
+  }
+  assert.equal(firstWave(world, 5)?.target, 'ordos');
+});
+
+test('a three-house opening does not close a reciprocal pair and strand the third army', () => {
+  const { world } = threeBases();
+  const unit = world.spawnUnit('combatTank', 'ordos', 45, 18);
+  const other = createBrain(world, 'ordos', 'normal');
+  other.nextAttack = Infinity; other.wave = [unit.id]; other.waveFoe[unit.id] = 'harkonnen';
+  world.houses.get('ordos').credits = 0;
+  assert.equal(firstWave(world, 5)?.target, 'atreides');
+});
+
+test('three-house reinforcements answer an incoming army rather than a weaker bystander', () => {
+  const { world, brain } = threeBases();
+  brain.waves = 1;
+  const unit = world.spawnUnit('combatTank', 'atreides', 48, 20);
+  const other = createBrain(world, 'atreides', 'normal');
+  other.nextAttack = Infinity; other.wave = [unit.id]; other.waveFoe[unit.id] = 'harkonnen';
+  world.houses.get('atreides').credits = 0;
+  assert.equal(firstWave(world, 5)?.target, 'atreides');
+});

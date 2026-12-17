@@ -30,6 +30,14 @@ export function passiveMatrix() {
   return games;
 }
 
+/** Count only the first recorded wave per computer; an absent rival is incomplete evidence, not a pass. */
+export function openingSummary(waves, computers) {
+  const opening = new Map();
+  for (const wave of waves) if (!opening.has(wave.house)) opening.set(wave.house, wave);
+  return { openingWaves: [...opening.values()], openingOnPlayer: [...opening.values()].filter(w => w.target === 'atreides').length,
+    openingComplete: computers.every(id => opening.has(id)) };
+}
+
 /** Null end times are censored observations, never invented wins at the time limit. */
 export function summarize(results) {
   const counts = { under20: 0, inside20to40: 0, over40: 0, censored: 0 };
@@ -53,7 +61,6 @@ export function runGame(settings, minutes = 60) {
   const { world } = settings.mission ? setupMission(missionDef(settings.mission.house, settings.mission.number)) : setupSkirmish(options);
   const waves = [], kills = {}, checkpoints = [], invariantFailures = [];
   const computers = [...world.houses.values()].filter(h => h.brain).map(h => h.id);
-  const opening = new Map();
   let moveFailed = 0;
   const started = performance.now();
   for (let n = 0, limit = Math.round(minutes * 60 * 20); n < limit && !world.outcome; n++) {
@@ -62,7 +69,6 @@ export function runGame(settings, minutes = 60) {
       if (e.type === 'aiAttack') {
         const wave = { seconds: world.time, house: e.house, target: e.target, size: e.size };
         waves.push(wave);
-        if (!opening.has(e.house)) opening.set(e.house, wave);
       }
       if (e.type === 'moveFailed') moveFailed++;
       if ((e.type === 'unitDestroyed' || e.type === 'structureDestroyed') && e.by && e.by !== e.house) {
@@ -74,8 +80,7 @@ export function runGame(settings, minutes = 60) {
   }
   return { settings, observedSeconds: world.time, endSeconds: world.outcome?.seconds ?? null,
     playerHasBrain: !!world.houses.get('atreides')?.brain,
-    openingWaves: [...opening.values()], openingOnPlayer: [...opening.values()].filter(w => w.target === 'atreides').length,
-    openingComplete: computers.every(id => opening.has(id)),
+    ...openingSummary(waves, computers),
     winner: world.outcome?.winner ?? null, draw: world.outcome?.draw ?? false,
     eliminations: Object.fromEntries([...world.houses.values()].map(h => [h.id, h.defeatedAt ?? null])),
     stateHash: stateHash(world), checkpoints, waves, kills, moveFailed, invariantFailures,
