@@ -74,7 +74,8 @@ export class Sidebar {
     this.powerFill.style.height = `${((produced / scale) * 100).toFixed(1)}%`;
     this.powerUse.style.bottom = `${((used / scale) * 100).toFixed(1)}%`;
     if (this.powerFill.dataset.level !== level) this.powerFill.dataset.level = level;
-    this.power.title = `Power ${produced} / ${used}`;
+    const supply = level !== 'ok' && produced === used ? `<${used}` : produced;
+    this.power.title = `Power ${supply} / ${used}`;
     this.fill(this.strips.structures, model.structures);
     this.fill(this.strips.units, model.units);
     this.showSpecial(model.special);

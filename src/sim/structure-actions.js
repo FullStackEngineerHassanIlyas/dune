@@ -2,7 +2,7 @@
 // the structure in about twelve peaceful seconds from zero for 40 % of its price, pausing without credits.
 // Sustained fire reduces healing, so affordable repairs cannot indefinitely cancel a siege.
 import { DT } from '../data/tuning.js';
-import { spend, storageCapacity, refund as giveBack } from './economy.js';
+import { spend, storageLoss, refund as giveBack } from './economy.js';
 import { emptyBay } from './repair-bay.js';
 
 export const REPAIR_SECONDS = 12;
@@ -20,8 +20,9 @@ export function orderSell(world, houseId, structureId) {
   // A sold store takes what no longer fits, and never more than it could hold: cash above the stores
   // (refunds, earlier sales) is not spice and stays. A building that stores nothing takes nothing.
   if (s.type.storage) {
-    const over = house.credits - storageCapacity(world, house);
-    if (over > 0) house.credits -= Math.min(over, s.type.storage);
+    const { remaining, lostCapacity } = storageLoss(world, house, s);
+    const over = house.credits - remaining;
+    if (over > 0) house.credits -= Math.min(over, lostCapacity);
   }
   giveBack(house, refund);    // the sale's money comes back in full (cash, not spice)
   world.events.push('sold', { id: s.id, house: houseId, refund, typeId: s.typeId, x: s.x, y: s.y, w: s.w, h: s.h });

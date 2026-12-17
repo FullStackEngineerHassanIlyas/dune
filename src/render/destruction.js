@@ -74,6 +74,7 @@ export class Destruction {
     const house = HOUSES[e.house]?.color ?? 0x777777, y = gy + alt + 0.15 * k;
     const destructed = e.cause === 'destructed';
     fireball(this.fx, p.x, y, p.z, air ? 0.8 * k : k);
+    if (!air && !destructed) this.fx.pressure(p.x, gy + 0.06, p.z, k);
     this.throwBits(p.x, y, p.z, destructed ? 1.6 : k, house, VEHICLE_BITS, Math.round((destructed ? 18 : 9 * k) * this.density), false);
     if (e.typeId === 'harvester') spiceBurst(this.fx, p.x, gy + 0.2, p.z);
     for (let i = 0, n = k >= 0.9 ? 2 : 1; i < n; i++) {   // fuel and ammunition cooking off
@@ -100,7 +101,9 @@ export class Destruction {
   throwBits(x, y, z, k, house, palette, n, building) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = rnd(0.5, building ? 2.4 : 2.2) * (building ? 1 : k);
-      const plate = Math.random() < 0.6, big = building ? rnd(0.09, 0.26) : rnd(0.05, 0.14) * k;
+      // A torn armour panel or roof section among the smaller fragments.
+      const plate = i === 0 || Math.random() < 0.6;
+      const big = i === 0 ? (building ? 0.35 : 0.22 * k) : building ? rnd(0.09, 0.26) : rnd(0.05, 0.14) * k;
       const size = plate ? [big, big * rnd(0.12, 0.25), big * rnd(0.6, 1)] : [big * 0.7, big * rnd(0.5, 0.8), big * 0.7];
       const color = Math.random() < 0.25 ? scorched(house) : palette[Math.floor(Math.random() * palette.length)];
       this.debris.emit({ recycle: true, x: x + Math.cos(a) * 0.1, y, z: z + Math.sin(a) * 0.1, vx: Math.cos(a) * s, vy: rnd(2.2, building ? 5.5 : 4.8), vz: Math.sin(a) * s, size, color, rest: rnd(4, building ? 9 : 7), burn: Math.random() < 0.3 ? rnd(0.6, 1.5) : 0 });

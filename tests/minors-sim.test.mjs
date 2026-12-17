@@ -3,22 +3,36 @@ import assert from 'node:assert/strict';
 import { G } from '../src/data/terrain.js';
 import { buildOptions } from '../src/sim/tech.js';
 import { setupSkirmish } from '../src/game/setup.js';
+import { storageCapacity, addCredits } from '../src/sim/economy.js';
+import { sidebarModel } from '../src/ui/sidebar-model.js';
+import { storageLevel } from '../src/render/overlay.js';
 import { isVisible } from '../src/sim/fog.js';
 import { flatWorld, run, runUntil } from './helpers.mjs';
 
-test('the starting allowance ends as soon as built storage passes it', () => {
+test('each silo adds its entire capacity on top of the starting allowance, including in the HUD', () => {
   const world = flatWorld(32, 32, G.ROCK);
   const h = world.houses.get('atreides');
-  h.startBuffer = 3000;
-  h.credits = 2900;
-  world.spawnStructure('refinery', 'atreides', 2, 2);
-  world.spawnStructure('silo', 'atreides', 8, 2);
-  assert.equal(h.startBuffer, 3000, '2005 stored: the allowance still holds');
-  const last = world.spawnStructure('silo', 'atreides', 12, 2);
-  assert.equal(h.startBuffer, 0, '3005 stored: it ends now, not at the next payment');
-  world.issue('atreides', { type: 'sell', structureId: last.id });
+  h.credits = h.startBuffer = 3000;
+  world.spawnStructure('refinery', h.id, 2, 2);
+  for (const x of [8, 12]) {
+    const before = storageCapacity(world, h);
+    const silo = world.spawnStructure('silo', h.id, x, 2);
+    const cap = before + silo.type.storage;
+    assert.equal(storageCapacity(world, h), cap);
+    assert.equal(sidebarModel(world, h.id).storage, cap);
+    assert.equal(storageLevel(world, h), before / cap);
+    assert.equal(addCredits(world, h, silo.type.storage + 1), silo.type.storage);
+    assert.equal(h.credits, cap);
+    assert.equal(h.startBuffer, 3000);
+    if (x === 12) world.issue(h.id, { type: 'sell', structureId: silo.id });
+  }
   world.step();
-  assert.equal(h.credits, 2005 + 75, 'the spice above the 2005 left is lost; the sale comes back in full');
+  assert.equal(storageCapacity(world, h), 4000);
+  assert.equal(h.credits, 4000 + 75, 'only the sold silo’s contents are lost, then its refund is paid');
+  world.spawnStructure('refinery', h.id, 2, 7);
+  world.spawnStructure('refinery', h.id, 2, 12);
+  assert.equal(h.startBuffer, 0, 'refineries alone have passed the allowance');
+  assert.equal(storageCapacity(world, h), 4015);
 });
 
 test('every structure but the Wind Trap and slabs needs a Wind Trap', () => {

@@ -11,6 +11,10 @@ import { launcherHull, launcherMount, ALONG, GUN } from './tank-chassis.js';
 function pod(b, z, { x0 = -0.16, x1 = 0.24, y = 0.05, w = 0.17, h = 0.1 } = {}) {
   const len = x1 - x0, cx = (x0 + x1) / 2;
   b.add(MAT.HOUSE, cbox(len, h, w, 0.016, { p: [cx, y, z] }), 'launcher');
+  for (const x of [x0 + 0.06, x1 - 0.06]) {
+    b.add(MAT.DARK, box(0.045, h + 0.022, w + 0.008, { p: [x, y + 0.01, z], color: PAL.gunmetal }), 'launcher');
+    b.add(MAT.METAL, box(0.023, 0.008, w, { p: [x, y + h / 2 + 0.022, z], color: PAL.machineLight }), 'launcher');
+  }
   for (const dz of [-0.043, 0.043]) b.add(MAT.HOUSE, cyl(0.03, 0.03, len - 0.03, 10, { p: [cx - 0.01, y + h / 2 - 0.012, z + dz], r: ALONG }), 'launcher');
   b.add(MAT.DARK, box(0.008, h * 0.84, w * 0.86, { p: [x0 - 0.002, y, z], color: 0x0c0c16 }), 'launcher');
   for (const dy of [-0.025, 0.025]) for (const dz of [-0.043, 0.043]) {

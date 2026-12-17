@@ -1,3 +1,5 @@
+import { inShell } from './shell.js';
+
 // Player settings: defaults ← localStorage ← URL overrides. Only whitelisted keys and values survive.
 const KEY = 'dune2-3d.settings';
 export const DEFAULTS = { quality: 'medium', scheme: 'classic', edgeScroll: true, rightDragScroll: true, scrollSpeed: 1, healthBars: 'selected', gameSpeed: 'normal', sound: true, volume: 0.8,
@@ -8,6 +10,7 @@ export const DEFAULTS = { quality: 'medium', scheme: 'classic', edgeScroll: true
   mentatVoice: true,    // the Mentats speak their words on the campaign screens (src/audio/mentat-voice.js); false: typed, silent
   intro: true,          // the opening before the title (scenes/menu-intro.js); ?intro=0 skips it
   perfCheck: true,      // the frame-rate check offers a lower preset when battles run slow (src/ui/perf-monitor.js, spec §8)
+  openingGuide: true,  // first skirmish, until skipped or the first Refinery is placed
   menuMotion: true };   // false: the main menu's backdrop stands still (its Pause background button, WCAG 2.2.2)
 const ZERO_OK = new Set(['voiceVolume', 'musicVolume']);   // numbers that may be 0 (off); the rest must be positive
 const MAX = { volume: 1, voiceVolume: 1, musicVolume: 1 };   // other numbers stop at 4
@@ -39,11 +42,14 @@ function defaultStorage() {
 export function loadSettings(params, storage = defaultStorage()) {
   let stored = {};
   try { stored = JSON.parse(storage?.getItem(KEY) ?? '{}') ?? {}; } catch { stored = {}; }
-  const merged = { ...stored };
+  // A hosted battle inherits the menu's current choices, even if site storage is blocked or stale.
+  const merged = { ...stored, ...(inShell() ? window.parent.__duneShell.settings : null) };
   if (params) for (const k of Object.keys(DEFAULTS)) { const v = params.str(k); if (v !== null) merged[k] = v; }
   return sanitize(merged);
 }
 
 export function saveSettings(settings, storage = defaultStorage()) {
-  try { storage?.setItem(KEY, JSON.stringify(sanitize(settings))); } catch { /* private mode: keep for this session only */ }
+  const clean = sanitize(settings);
+  if (inShell()) window.parent.__duneShell.updateSettings?.(window, clean);
+  try { storage?.setItem(KEY, JSON.stringify(clean)); } catch { /* private mode: keep for this session only */ }
 }

@@ -11,7 +11,7 @@ function world2() {
   return world;
 }
 
-test('starting credits act as storage until built storage exceeds them', () => {
+test('starting credits act as storage until refinery storage exceeds them', () => {
   const world = world2();
   const h = world.houses.get('atreides');
   assert.equal(storageCapacity(world, h), 1000);
@@ -49,7 +49,7 @@ test('losing a store burns its share; clamping trims to capacity', () => {
   const silo = world.spawnStructure('silo', 'atreides', 6, 2);
   h.credits = 2005;
   world.removeStructure(silo);
-  loseStorageShare(world, h, 1000);
+  loseStorageShare(world, h, silo);
   assert.ok(Math.abs(h.credits - 2005 * (1005 / 2005)) < 1e-6);
   h.credits = 5000;
   clampToStorage(world, h);
@@ -64,11 +64,25 @@ test('a lost store takes its share of the spice in store, never the cash held ab
   const silo = world.spawnStructure('silo', 'atreides', 6, 2);
   h.credits = 2005 + 1500;   // both stores full, and 1500 from a sale on top
   world.removeStructure(silo);
-  loseStorageShare(world, h, 1000);
+  loseStorageShare(world, h, silo);
   assert.ok(Math.abs(h.credits - (1005 + 1500)) < 1e-6, 'the Silo held 1000 of the 2005 in store');
   world.removeStructure(refinery);
-  loseStorageShare(world, h, 1005);
+  loseStorageShare(world, h, refinery);
   assert.ok(Math.abs(h.credits - 1500) < 1e-6, 'the last store takes what was in store; the sale money stays to rebuild with');
+});
+
+test('losing a silo takes its share even while starting storage covers the refinery', () => {
+  const world = world2(), h = world.houses.get('atreides');
+  h.startBuffer = 3000;
+  const ref = world.spawnStructure('refinery', h.id, 2, 2);
+  const silo = world.spawnStructure('silo', h.id, 6, 2);
+  h.credits = 2000;
+  world.removeStructure(ref);
+  loseStorageShare(world, h, ref);
+  assert.equal(h.credits, 2000);
+  world.removeStructure(silo);
+  loseStorageShare(world, h, silo);
+  assert.equal(h.credits, 1500);
 });
 
 test('wind traps power the base; damage lowers output but never below half', () => {

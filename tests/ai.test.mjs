@@ -133,7 +133,7 @@ test('an AI that lost its yard builds and deploys a new MCV', () => {
   assert.ok(runUntil(world, hasYard, 150) > 0, 'a new yard stands');
 });
 
-import { builtStorage } from '../src/sim/economy.js';
+import { storageCapacity } from '../src/sim/economy.js';
 
 test('the AI stops building silos at four', () => {
   const world = flatWorld(48, 32, G.ROCK);
@@ -142,7 +142,7 @@ test('the AI stops building silos at four', () => {
   const brain = createBrain(world, 'harkonnen', 'hard');
   brain.nextAttack = 1e9;
   for (let k = 0; k < 20 * 900; k++) {   // fifteen minutes with the stores always nearly full
-    h.credits = Math.max(h.credits, 0.95 * Math.max(builtStorage(world, 'harkonnen'), h.startBuffer ?? 0));
+    h.credits = Math.max(h.credits, 0.95 * storageCapacity(world, h));
     world.step();
   }
   const silos = [...world.structures.values()].filter((s) => s.house === 'harkonnen' && s.typeId === 'silo').length;

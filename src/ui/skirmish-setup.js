@@ -37,14 +37,20 @@ export function cleanSetup(raw = {}) {
   const size = pick(Number(s.size), MAP_SIZES.map(([n]) => n), DEFAULT_SETUP.size);
   const listed = Array.isArray(raw.opponents) ? raw.opponents : [{ house: raw.enemy, difficulty: raw.difficulty }];
   const taken = new Set([house]);
-  const opponents = listed.slice(0, maxOpponents(size)).map((o) => {
+  // Keep a third opponent in reserve while Small only has space for two.
+  const choices = listed.slice(0, 3);
+  const restore = s.reserve && choices.length > 0 && choices.length < 3;
+  if (restore) choices.push(s.reserve);
+  const opponents = choices.map((o) => {
     let id = pick(o?.house, ['random', ...SKIRMISH_HOUSES], 'random');
     if (id !== 'random' && taken.has(id)) id = 'random';   // a house plays once
     taken.add(id);
     return { house: id, difficulty: pick(o?.difficulty, DIFFICULTIES(), 'normal') };
   });
+  const reserve = maxOpponents(size) === 2 && (restore || opponents.length > 2) ? opponents.pop() : null;
   return {
     house,
+    ...(reserve ? { reserve } : {}),
     opponents: opponents.length ? opponents : DEFAULT_SETUP.opponents.map((o) => ({ ...o })),
     allied: s.allied === true,
     techLevel: pick(Number(s.techLevel), TECH_LEVELS, DEFAULT_SETUP.techLevel),
@@ -95,21 +101,21 @@ const seg = (label, choices, value, set, note = null) => h('div', { class: 'dm-r
   h('div', { class: 'dm-control' }, segButtons(label, choices, value, set), note && h('small', {}, note)));
 function segButtons(label, choices, value, set) {
   return h('div', { class: 'dm-seg', role: 'group', 'aria-label': label }, choices.map(([v, text]) =>
-    h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), dataset: { value: String(v) }, onclick: () => set(v) }, text)));
+    h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), dataset: { value: String(v), focus: `${label}-${v}` }, onclick: () => set(v) }, text)));
 }
 
 /** The set-up screen; `onStart(query)` launches the battle. */
 export function skirmishPanel(settings, { onBack, onStart }) {
   let setup = loadSetup();
   const el = h('div', { class: 'dm-panel wide page-skirmish' });
-  const save = () => { setup = cleanSetup(setup); saveSetup(setup); render(); };
+  const save = (focus) => { setup = cleanSetup(setup); saveSetup(setup); render(focus); };
   const set = (key, value) => { setup[key] = value; save(); };
   const setOpponent = (k, key, value) => { setup.opponents = setup.opponents.map((o, i) => (i === k ? { ...o, [key]: value } : o)); save(); };
   const difficulties = DIFFICULTIES().map((d) => [d, d[0].toUpperCase() + d.slice(1)]);
   /** One line per opponent: its colour, its house (houses already in the battle are greyed out), its difficulty. */
   const opponentLine = (o, k) => {
     const others = new Set([setup.house, ...setup.opponents.filter((_, i) => i !== k).map((x) => x.house)]);
-    const pickHouse = h('select', { 'aria-label': `Opponent ${k + 1} house`, dataset: { field: 'house' }, onchange: () => setOpponent(k, 'house', pickHouse.value), style: SELECT },
+    const pickHouse = h('select', { 'aria-label': `Opponent ${k + 1} house`, dataset: { field: 'house', focus: `opponent-${k}` }, onchange: () => setOpponent(k, 'house', pickHouse.value), style: SELECT },
       [['random', 'Random house'], ...SKIRMISH_HOUSES.map((id) => [id, HOUSES[id].plural ?? HOUSES[id].name])].map(([v, text]) => {
         const taken = v !== 'random' && others.has(v);
         return h('option', { value: v, selected: v === o.house, disabled: taken }, taken ? `${text} (in this battle)` : text);
@@ -120,23 +126,34 @@ export function skirmishPanel(settings, { onBack, onStart }) {
       pickHouse,
       segButtons(`Opponent ${k + 1} difficulty`, difficulties, o.difficulty, (v) => setOpponent(k, 'difficulty', v)),
       setup.opponents.length > 1 && h('button', { type: 'button', class: 'dm-btn small', 'aria-label': `Remove opponent ${k + 1}`, dataset: { act: 'remove' },
-        onclick: () => { setup.opponents = setup.opponents.filter((_, i) => i !== k); save(); } }, 'Remove'));
+        onclick: () => { setup.opponents = setup.opponents.filter((_, i) => i !== k); save(`opponent-${Math.min(k, setup.opponents.length - 1)}`); } }, 'Remove'));
   };
   const opponentRows = () => {
     const cap = maxOpponents(setup.size);
     return h('div', { class: 'dm-row' }, h('span', { class: 'dm-label' }, 'Opponents'), h('div', { class: 'dm-control' },
       setup.opponents.map(opponentLine),
       setup.opponents.length < cap && h('button', { type: 'button', class: 'dm-btn small', dataset: { act: 'add' },
-        onclick: () => { setup.opponents = [...setup.opponents, { house: 'random', difficulty: setup.opponents.at(-1)?.difficulty ?? 'normal' }]; save(); } }, 'Add opponent'),
-      h('small', {}, `${setup.allied && setup.opponents.length > 1 ? 'The computers fight as one side' : 'Every house for itself'}; each house plays once. The Sardaukar and the Mercenaries fight only as computer houses. ${cap < 3 ? 'A Small map holds two opponents.' : 'Up to three, one in each corner.'}`)));
+        onclick: () => { setup.opponents = [...setup.opponents, { house: 'random', difficulty: setup.opponents.at(-1)?.difficulty ?? 'normal' }]; save(`opponent-${setup.opponents.length - 1}`); } }, 'Add opponent'),
+      h('small', {}, `${setup.allied && setup.opponents.length > 1 ? 'The computers fight as one side' : 'Every house for itself'}; each house plays once. The Sardaukar and the Mercenaries fight only as computer houses. ${cap < 3 ? (setup.reserve ? 'Third opponent on hold until you choose a larger map.' : 'A Small map holds two opponents.') : 'Up to three, one in each corner.'}`)));
   };
-  const render = () => {
-    const seed = h('input', { type: 'number', min: 1, max: 999999, placeholder: 'random', value: setup.seed ?? '', 'aria-label': 'Map seed',
-      onchange: () => { const n = Math.floor(Number(seed.value)); setup.seed = n > 0 && n < 1e6 ? n : null; saveSetup(setup); } });
+  const hint = h('small', { id: 'seed-note', role: 'status' });
+  const seed = h('input', { type: 'number', min: 1, max: 999999, step: 1, placeholder: 'random', value: setup.seed ?? '',
+    'aria-label': 'Map seed', 'aria-describedby': 'seed-note', oninput: () => validateSeed(), onchange: () => { if (validateSeed()) saveSetup(setup); } });
+  function validateSeed() {
+    const n = Number(seed.value);
+    const valid = !seed.validity?.badInput && (seed.value === '' || (Number.isInteger(n) && n >= 1 && n <= 999999));
+    seed.setAttribute('aria-invalid', String(!valid));
+    hint.textContent = valid ? 'Use 1–999999 for the same map, or leave blank for a random map.' : 'Enter a whole number from 1 to 999999 or choose Random.';
+    if (valid) setup.seed = n || null;
+    return valid;
+  }
+  validateSeed();
+  const render = (focus = document.activeElement?.dataset?.focus) => {
+    const scroll = el.scrollTop;
     el.replaceChildren(
       h('h2', {}, 'Skirmish'),
       h('div', { class: 'mm-houses', role: 'radiogroup', 'aria-label': 'Your house' }, PLAYABLE_HOUSES.map((id) =>
-        h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === setup.house), class: `mm-house${id === setup.house ? ' on' : ''}`, style: `--house:${hex(id)}`, dataset: { house: id }, onclick: () => set('house', id) },
+        h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === setup.house), class: `mm-house${id === setup.house ? ' on' : ''}`, style: `--house:${hex(id)}`, dataset: { house: id, focus: id }, onclick: () => set('house', id) },
           h('span', { class: 'mm-crest' }, HOUSES[id].name[0]),
           h('b', {}, HOUSES[id].name),
           h('small', {}, SPECIALS[id])))),
@@ -147,15 +164,25 @@ export function skirmishPanel(settings, { onBack, onStart }) {
       seg('Sandworms', [['off', 'Off'], ['few', 'Few'], ['many', 'Many']], setup.worms, (v) => set('worms', v), WORM_NOTES[setup.worms]),
       seg('Map size', MAP_SIZES.map(([n, text]) => [n, `${text} ${n}`]), setup.size, (v) => set('size', v)),
       h('div', { class: 'dm-row' }, h('span', { class: 'dm-label' }, 'Map seed'), h('div', { class: 'dm-control' }, h('div', { class: 'mm-seed' }, seed,
-        h('button', { type: 'button', class: 'dm-btn small', title: 'A new random map every battle', onclick: () => set('seed', null) }, 'Random')),
-        h('small', {}, 'The same seed gives the same map; leave it empty for a new one each time.'))),
+        h('button', { type: 'button', class: 'dm-btn small', title: 'A new random map every battle', onclick: () => { seed.value = ''; validateSeed(); saveSetup(setup); } }, 'Random')),
+        hint)),
       seg('Starting credits', CREDITS.map((c) => [c, c.toLocaleString('en-US')]), setup.credits, (v) => set('credits', v)),
       seg('Visibility', VISIBILITY_CHOICES, setup.visibility, (v) => set('visibility', v), VISIBILITY_NOTES[setup.visibility]),
       seg('Game speed', [['slowest', 'Slowest'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest']], settings.gameSpeed, (v) => { changeSetting(settings, 'gameSpeed', v); render(); }),
       h('div', { class: 'dm-actions', style: 'position: sticky; bottom: -20px; margin-bottom: -20px; padding: 10px 0 20px; background: linear-gradient(rgba(29,20,9,0), #1d1409 30%);' },   // Start stays in reach on a short window
         h('button', { type: 'button', class: 'dm-btn', onclick: onBack }, 'Back'),
-        h('button', { type: 'button', class: 'dm-btn primary', dataset: { act: 'start' }, onclick: () => { saveSetup(setup); onStart(skirmishQuery(setup)); } }, 'Start battle')),
+        h('button', { type: 'button', class: 'dm-btn primary', dataset: { act: 'start' }, onclick: () => {
+          if (!validateSeed()) { seed.focus(); return; }
+          saveSetup(setup);
+          onStart(skirmishQuery(setup));
+        } }, 'Start battle')),
     );
+    el.scrollTop = scroll;
+    if (focus) {
+      const next = [...el.querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === focus);
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView?.({ block: 'nearest' });
+    }
   };
   render();
   return el;

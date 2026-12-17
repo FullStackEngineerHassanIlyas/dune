@@ -12,7 +12,7 @@
 // allies are no rivals, targets or intruders.
 import { STRUCTURES } from '../data/structures.js';
 import { G } from '../data/terrain.js';
-import { computePower, builtStorage } from './economy.js';
+import { computePower, storageCapacity } from './economy.js';
 import { canBuild, buildOptions, lineOfItem, upgradeId, upgradeLevel, upgradeCost, offered, unitUpgrade, factoryOf, itemCost, UNIT_ORDER } from './tech.js';
 import { segaLevelTech } from '../data/sega-tech.js';
 import { isWorm, WORM } from './worm.js';
@@ -410,7 +410,7 @@ function wantedStructure(world, house, view, can) {
     need[t] = (need[t] ?? 0) + 1;
     if (has(t) < need[t] && can(t)) return t;
   }
-  if (house.credits > Math.max(builtStorage(world, id), house.startBuffer ?? 0) * 0.8 && has('silo') < 4 && can('silo')) return 'silo';
+  if (house.credits > storageCapacity(world, house) * 0.8 && has('silo') < 4 && can('silo')) return 'silo';
   if (has('heavyFactory') && has('turret') + has('rocketTurret') < d.turrets) {
     if (can('rocketTurret')) return 'rocketTurret';
     if (can('turret')) return 'turret';

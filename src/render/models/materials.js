@@ -15,18 +15,21 @@ export const HOUSE_TINTED = new Set([MAT.HOUSE, MAT.HOUSE_LIGHT]);
 function withDetail(m, key, { scale = 2.4, wear = 1.1 } = {}) {
   const detail = detailTexture();
   if (!detail) return m;   // Node tests: no canvas
+  m.defaultAttributeValues = { aDamage: [0] };   // intact icons and gallery models
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;\nvarying vec3 vObjNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vObjPos = position;\n  vObjNrm = normal;');
+      .replace('#include <common>', '#include <common>\nattribute float aDamage;\nvarying float vDamage;\nvarying vec3 vObjPos;\nvarying vec3 vObjNrm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDamage = aDamage;\n  vObjPos = position;\n  vObjNrm = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nvarying vec3 vObjPos;\nvarying vec3 vObjNrm;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail;\nvarying float vDamage;\nvarying vec3 vObjPos;\nvarying vec3 vObjNrm;')
       .replace('#include <map_fragment>', `#include <map_fragment>
   vec3 dw = pow(abs(normalize(vObjNrm)), vec3(4.0));
   dw /= dw.x + dw.y + dw.z;
   vec3 dp = vObjPos * ${scale.toFixed(2)};
-  float detail = texture2D(uDetail, dp.zy).r * dw.x + texture2D(uDetail, dp.xz).r * dw.y + texture2D(uDetail, dp.xy).r * dw.z;
+  vec2 surface = texture2D(uDetail, dp.zy).rg * dw.x + texture2D(uDetail, dp.xz).rg * dw.y + texture2D(uDetail, dp.xy).rg * dw.z;
+  float soot = vDamage * smoothstep(0.35, 0.62, surface.g + 0.24 * (vDamage - 0.75));
+  float detail = surface.r * (1.0 - 0.25 * vDamage - 0.59 * soot);
   diffuseColor.rgb *= detail;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = clamp(roughnessFactor + (1.0 - detail) * ${wear.toFixed(2)}, 0.04, 1.0);`);

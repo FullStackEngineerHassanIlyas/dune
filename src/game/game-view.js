@@ -196,11 +196,12 @@ export class GameView {
     this.stage.catchingUp = false;
   }
 
-  onEvent(e) {
+  onEvent(e, spot) {
     this.stage.onEvent(e, this.stageNow);
     this.announcer.onEvent(e, performance.now() / 1000);
     this.music.onEvent(e);
-    if (e.type === 'eva' && e.house === this.house) this.hud.message(e.text);
+    if (spot) this.hud.alert(e.text, spot);
+    else if (e.type === 'eva' && e.house === this.house) this.hud.message(e.text);
     else if (e.type === 'deployed' && e.house === this.house) this.hud.message('Construction Yard deployed.');
     else if (e.type === 'sold' && e.house === this.house) this.hud.message('Structure sold.');
     else if (e.type === 'houseDefeated' && e.house !== this.house && e.text) this.hud.message(e.text);   // 'House Ordos has been defeated.' (sim/victory.js)
@@ -410,6 +411,7 @@ export class GameView {
     const e = r3d.camera.matrixWorld.elements;
     this.sound.setListener(this.rig.target.x, this.rig.target.z, e[0], e[2], this.rig.distance);
     this.stage.sync(alpha, live, this.stageNow);   // paused, the fires, wrecks and smoke hold still with the battle
+    r3d.adaptResolution(raw, !this.paused && !world.outcome, this.settings.perfCheck);
     r3d.renderer.info.reset();
     r3d.render();
     this.controller.frame();
@@ -420,11 +422,12 @@ export class GameView {
       canSeeStructure: (s) => structureVisibleTo(world, this.house, s),
     });
     this.panel.update(selectionPanelModel(world, this.selection, this.house));
-    this.hud.update(dt);
+    this.hud.update(dt, live);
+    this.guide?.update();
     if (world.mission) this.missionFrame(now, live);
     const sidebar = sidebarModel(world, this.house);
     this.sidebar.update(sidebar, dt);
-    this.radar.update(dt, { online: sidebar.radar, view: this.viewQuad() });
+    this.radar.update(dt, { online: sidebar.radar, hint: sidebar.radarHint, ping: this.hud.ping, view: this.viewQuad() });
     if (this.radarWas !== undefined && sidebar.radar !== this.radarWas) this.sound.play('static');
     this.radarWas = sidebar.radar;
     if (this.endAt && now >= this.endAt) {

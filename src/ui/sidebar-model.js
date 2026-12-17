@@ -6,7 +6,7 @@ import { STRUCTURES } from '../data/structures.js';
 import { UNITS } from '../data/units.js';
 import { STARPORT, PALACE } from '../data/tuning.js';
 import { buildOptions, lineOfItem, upgradeTarget, upgradeLevel, upgradeResult, upgradeCost, upgradeUnlocks, itemCost } from '../sim/tech.js';
-import { computePower, builtStorage, radarOnline } from '../sim/economy.js';
+import { computePower, storageCapacity, radarOnline } from '../sim/economy.js';
 import { starportOf } from '../sim/starport.js';
 import { palaceOf, palaceWeapon, palaceRecharge } from '../sim/palace.js';
 import { itemSeconds } from '../sim/production.js';
@@ -83,11 +83,14 @@ export function sidebarModel(world, houseId) {
     };
   };
   const power = computePower(world, houseId);
+  const radar = radarOnline(world, houseId);
   return {
     credits: Math.floor(house.credits),
-    storage: Math.max(builtStorage(world, houseId), house.startBuffer ?? 0),
+    storage: storageCapacity(world, house),
     power: { ...power, level: powerLevel(power) },
-    radar: radarOnline(world, houseId),
+    radar,
+    radarHint: radar ? '' : house.techLevel < STRUCTURES.outpost.tech ? 'Unavailable at this tech level'
+      : house.power.ratio < 1 ? 'Low power · check Wind Traps' : 'Build a Radar Outpost',
     special: specialOf(world, houseId),
     structures: [...options.structure.map(entry('structure')), ...options.upgrades.map(upgrade)],
     units: [...UNIT_LINES.flatMap((line) => options[line].map(entry(line))), ...(open ? Object.keys(m.stock).map(ware) : [])],

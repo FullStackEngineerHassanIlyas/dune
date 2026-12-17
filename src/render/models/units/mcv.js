@@ -57,6 +57,13 @@ export function mcv() {
   b.add(MAT.DARK, box(0.006, 0.03, 0.2, { p: [0.501, 0.18, 0], color: PAL.navy }));
   for (const y of [0.17, 0.18, 0.19]) b.add(MAT.METAL, box(0.008, 0.004, 0.19, { p: [0.503, y, 0], color: PAL.machineDark }));
   b.add(MAT.HOUSE, cbox(0.08, 0.012, 0.1, 0.004, { p: [0.31, 0.341, 0], color: 0x707070 }));
+  // Cab work lights with amber end caps, and a split windscreen.
+  b.add(MAT.METAL, rod(screen(0.21, 0, 0.005), screen(0.305, 0, 0.005), 0.008, 4, { color: PAL.machineDark }));
+  b.add(MAT.DARK, box(0.045, 0.024, 0.31, { p: [0.39, 0.345, 0], color: PAL.gunmetal }));
+  for (const s of [-1, 1]) {
+    b.add(MAT.GLASS, box(0.04, 0.022, 0.079, { p: [0.399, 0.355, s * 0.054], color: PAL.white }));
+    b.add(MAT.GLASS, cyl(0.026, 0.03, 0.044, 8, { p: [0.39, 0.371, s * 0.128], color: PAL.amber }));
+  }
   b.add(MAT.METAL, cbox(0.03, 0.04, 0.4, 0.01, { p: [0.505, 0.14, 0], color: PAL.machineDark }));
   b.add(MAT.METAL, rod([0.27, 0.335, 0.13], [0.27, 0.42, 0.13], 0.004, 4, { color: PAL.machineDark }));
 
@@ -68,6 +75,8 @@ export function mcv() {
     [-0.46, DECK + 0.025, -0.05], [-0.46, DECK + 0.025, 0.05], [-0.44, 0.27, -0.04], [-0.44, 0.27, 0.04],
   ], { color: PAL.machineLight }));
   b.add(MAT.METAL, cbox(0.22, 0.014, 0.16, 0.005, { p: [-0.24, 0.305, 0], color: PAL.white }));
+  for (const z of [-0.068, 0, 0.068]) b.add(MAT.DARK, box(0.058, 0.008, 0.035,
+    { p: [-0.193, 0.315, z], r: [0, 0.5, 0], color: PAL.gunmetal }));
   b.add(MAT.GLASS, box(0.006, 0.04, 0.05, { p: [-0.097, 0.265, 0.055], color: PAL.glass }));
   for (const z of [-0.04, 0, 0.04]) b.add(MAT.DARK, box(0.05, 0.004, 0.012, { p: [-0.3, 0.312, z], color: PAL.navy }));
   b.add(MAT.METAL, cyl(0.022, 0.022, 0.12, 10, { p: [-0.1, 0.285, 0], r: [Math.PI / 2, 0, 0], color: PAL.machineLight }));

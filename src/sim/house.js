@@ -9,7 +9,7 @@ export class House {
     this.slot = slot;
     this.info = HOUSES[id];
     this.credits = credits;
-    this.startBuffer = credits;          // starting credits count as storage until built storage exceeds them
+    this.startBuffer = credits;          // starting credits count as storage until refinery storage exceeds them
     this.power = { produced: 0, used: 0, ratio: 1 };
     this.lines = createLines();
     this.upgrades = { ...(HOUSES[id].startUpgrades ?? {}) };   // factory upgrade levels, house-wide (spec §4.5)

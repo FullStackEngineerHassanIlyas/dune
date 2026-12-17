@@ -48,5 +48,5 @@ export function aftermathOfUnit(world, u, attacker) {
 export function aftermathOfStructure(world, s) {
   world.events.push('explosion', { x: s.x + s.w / 2, y: s.y + s.h / 2, size: 'large' });
   const house = world.houses.get(s.house);
-  if (house && s.type.storage) loseStorageShare(world, house, s.type.storage);
+  if (house && s.type.storage) loseStorageShare(world, house, s);
 }

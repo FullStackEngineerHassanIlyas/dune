@@ -5,7 +5,7 @@ import { rockDetailTexture } from './terrain-textures.js';
 
 let rockTexture = null;   // shared by every TerrainView, so it outlives them
 
-export function buildTerrainGeometry(hf) {
+function terrainAttributes(hf) {
   const { vw, vh, sub } = hf;
   const n = vw * vh;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ter = new Float32Array(n * 3), uv = new Float32Array(n * 2);
@@ -18,20 +18,28 @@ export function buildTerrainGeometry(hf) {
     ter[k * 3] = hf.rock[k]; ter[k * 3 + 1] = hf.mountain[k]; ter[k * 3 + 2] = hf.dune[k];
     uv[k * 2] = x / hf.map.w; uv[k * 2 + 1] = z / hf.map.h;
   }
-  const index = new Uint32Array((vw - 1) * (vh - 1) * 6);
+  return {
+    position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3),
+    aTerrain: new THREE.BufferAttribute(ter, 3), uv: new THREE.BufferAttribute(uv, 2),
+  };
+}
+
+// Patches share the heightfield's vertex buffers, including every edge vertex.
+// Separate bounds let Three cull each patch independently for the camera and sun.
+export function buildTerrainGeometry(hf, { attributes = terrainAttributes(hf), x = 0, z = 0, w = hf.map.w, h = hf.map.h } = {}) {
+  const { vw, sub } = hf;
+  const index = new Uint32Array(w * h * sub * sub * 6);
   let p = 0;
-  for (let vy = 0; vy < vh - 1; vy++) for (let vx = 0; vx < vw - 1; vx++) {
+  for (let vy = z * sub; vy < (z + h) * sub; vy++) for (let vx = x * sub; vx < (x + w) * sub; vx++) {
     const a = vy * vw + vx, b = a + 1, c = a + vw, d = c + 1;
     index[p++] = a; index[p++] = c; index[p++] = b;
     index[p++] = b; index[p++] = c; index[p++] = d;
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('aTerrain', new THREE.BufferAttribute(ter, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  Object.assign(g.attributes, attributes);
   g.setIndex(new THREE.BufferAttribute(index, 1));
-  g.computeBoundingSphere();
+  // Include sand dips and the highest possible floor after flattening a footprint.
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x + w / 2, 0, z + h / 2), Math.hypot(w / 2, h / 2, hf.maxHeight + 0.1));
   return g;
 }
 
@@ -94,16 +102,23 @@ export class TerrainView {
       uDecals: { value: this.decals.texture }, uRockTex: { value: (rockTexture ??= rockDetailTexture()) }, uMapSize: { value: new THREE.Vector2(map.w, map.h) }, uTime: { value: 0 },
       uApron: { value: new THREE.Vector2(...(plainApron ? APRON_PLAIN : APRON_DIM)) },
     };
-    const material = injectTerrainShader(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), this.uniforms);
-    this.mesh = new THREE.Mesh(buildTerrainGeometry(hf), material);
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = true;
+    this.material = injectTerrainShader(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), this.uniforms);
+    const attributes = terrainAttributes(hf);
+    this.group = new THREE.Group();
+    const size = 16;
+    for (let z = 0; z < map.h; z += size) for (let x = 0; x < map.w; x += size) {
+      const w = Math.min(size, map.w - x), h = Math.min(size, map.h - z);
+      const geometry = buildTerrainGeometry(hf, { attributes, x, z, w, h });
+      this.geometry ??= geometry;   // all patches reference the same position and normal attributes
+      const patch = new THREE.Mesh(geometry, this.material);
+      patch.receiveShadow = patch.castShadow = true;
+      this.group.add(patch);
+    }
     const apronGeo = apronGeometry(map.w, map.h);
     const apronMat = injectTerrainShader(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), this.uniforms, { apron: true });
     this.apron = new THREE.Mesh(apronGeo, apronMat);
     this.apron.receiveShadow = true;
-    this.group = new THREE.Group();
-    this.group.add(this.mesh, this.apron);
+    this.group.add(this.apron);
     this.spiceRev = -1;
     this.concreteRev = -1;
     this.update(0);
@@ -130,7 +145,7 @@ export class TerrainView {
   /** Level the ground under a new structure so it neither floats nor sinks. Returns the floor height. */
   flattenFootprint(x, y, w, h) {
     const floor = this.hf.flatten(x, y, w, h);
-    updateTerrainGeometry(this.mesh.geometry, this.hf, x - 1, y - 1, w + 2, h + 2);
+    updateTerrainGeometry(this.geometry, this.hf, x - 1, y - 1, w + 2, h + 2);
     return floor;
   }
 
@@ -144,7 +159,9 @@ export class TerrainView {
   /** Takes the ground off the scene and frees its geometry, materials and textures. */
   dispose() {
     this.group.removeFromParent();
-    for (const mesh of [this.mesh, this.apron]) { mesh.geometry.dispose(); mesh.material.dispose(); }
+    for (const mesh of this.group.children) mesh.geometry.dispose();
+    this.material.dispose();
+    this.apron.material.dispose();
     for (const t of [this.spiceTex, this.concreteTex, this.shroudTex, this.decals.texture]) t?.dispose();
     if (this.decals.canvas) this.decals.canvas.width = 0;   // drop the 2D backing store now, not at GC
   }

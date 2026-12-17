@@ -6,7 +6,7 @@
 // white barrels on a dark bridge, raised a few degrees, recoiling together.
 import { ModelBuilder, MAT, box, cbox, cyl, lathe, dome } from '../kit.js';
 import { PAL } from '../palette.js';
-import { tankHull, slab, barrel, ringHatch, GUN, RECESS, SHADE } from './tank-chassis.js';
+import { tankHull, turretCheeks, slab, barrel, ringHatch, GUN, RECESS, SHADE } from './tank-chassis.js';
 
 export function siegeTank() {
   const b = new ModelBuilder('siegeTank');
@@ -29,6 +29,7 @@ export function siegeTank() {
   const tx = 0, R = 0.265, gy = 0.064;
   b.add(MAT.DARK, cyl(0.2, 0.2, 0.014, 20, { p: [tx, top + 0.004, 0], color: 0x0c0c16 }));   // turret ring, round so it stays hidden as the oval turret turns
   b.node('turret', { pivot: [tx, top, 0] });
+  turretCheeks(b, R);
   b.add(MAT.HOUSE, lathe([[R, 0], [R, 0.03], [R * 0.95, 0.066], [R * 0.8, 0.096], [R * 0.52, 0.114], [0, 0.12]], 20, { p: [-0.02, 0.006, 0], s: [0.78, 1, 1] }), 'turret');
   ringHatch(b, 'turret', { p: [0.0, 0.106, 0], r: 0.085, h: 0.026, lid: false });   // the sight: the sprite's cyan eye
   b.add(MAT.METAL, dome(0.036, 12, { p: [0.0, 0.114, 0], s: [1, 0.8, 1], color: GUN }), 'turret');

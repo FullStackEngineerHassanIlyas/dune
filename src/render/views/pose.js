@@ -3,6 +3,9 @@ import * as THREE from 'three';
 
 const f = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
 
+/** Paint starts to char at three quarters health and is fully scorched at the fire threshold. */
+export const scorch = (entity) => Math.max(0, Math.min(1, 1.5 - 2 * entity.hp / entity.maxHp));
+
 export function poseMatrix(out, x, y, z, heading, normal = null) {
   up.set(normal ? normal.x : 0, normal ? normal.y : 1, normal ? normal.z : 0);
   f.set(Math.cos(heading), 0, Math.sin(heading));

@@ -246,8 +246,13 @@ export class DecalMap {
     c.translate(x * px, y * px);
     c.rotate(heading);
     c.fillStyle = `rgba(90,70,48,${alpha})`;
-    c.fillRect(-0.18 * px, -width * px * 0.5 - 0.05 * px, 0.36 * px, 0.1 * px);
-    c.fillRect(-0.18 * px, width * px * 0.5 - 0.05 * px, 0.36 * px, 0.1 * px);
+    const tread = width * 0.26 * px;
+    for (let side = -1; side <= 1; side += 2) {
+      const edge = (side * width * px - tread) * 0.5;
+      c.fillRect(-0.18 * px, edge, 0.36 * px, tread);
+      // Crossbars pressed by the track shoes, absent on the narrow tyre marks.
+      if (width >= 0.45) for (let i = -1; i <= 1; i++) c.fillRect((0.11 * i - 0.023) * px, edge, 0.046 * px, tread);
+    }
     c.restore();
     this.dirty = true;
   }
