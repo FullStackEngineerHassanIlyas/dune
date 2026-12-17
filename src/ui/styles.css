@@ -160,3 +160,31 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 .sb-weapon img { object-fit: contain; background: radial-gradient(#3a2a18, #1a120a); }
 .sb-weapon.aiming { border-color: #ff4a36; box-shadow: 0 0 10px rgba(255, 74, 54, .6); }
 @media (prefers-reduced-motion: reduce) { .sb-list, .sb-storage i, .sb-power-fill { transition: none; } }
+
+/* The opening guide shares the mission objective's space, in skirmish only. */
+.opening-guide, .alert-history {
+  position: absolute; box-sizing: border-box; max-width: calc(100% - var(--sidebar-w) - 24px);
+  padding: 7px 12px; border: 1px solid #956b33; border-left: 3px solid #f7bd45; border-radius: 3px;
+  background: rgba(25, 15, 6, .92); color: #ffe6b3; font: 14px/1.35 "Trebuchet MS", sans-serif;
+  text-shadow: 0 1px #000; pointer-events: none; z-index: 4;
+}
+.opening-guide:not([hidden]) {
+  display: flex; align-items: center; gap: 14px; top: 48px;
+  left: calc((100% - var(--sidebar-w)) / 2); transform: translateX(-50%); width: max-content;
+}
+.opening-guide button {
+  background: #3a2815; border: 1px solid #9f7340; border-radius: 2px; color: #ffd780;
+  font: bold 12px "Trebuchet MS", sans-serif; white-space: nowrap; padding: 5px 8px; pointer-events: auto; cursor: pointer;
+}
+.opening-guide button:is(:hover, :focus-visible) { outline: 2px solid #ffdc75; color: white; }
+.mcv-marker {
+  position: absolute; top: 0; left: 0; width: 22px; height: 16px; pointer-events: none;
+  background: #ffdc59; clip-path: polygon(0 0, 50% 40%, 100% 0, 50% 100%);
+}
+.sidebar[data-guide="windtrap"] [data-type="windtrap"], .sidebar[data-guide="refinery"] [data-type="refinery"] {
+  outline: 2px solid #ffda60; outline-offset: -3px; border-color: #ffda60;
+}
+.alert-history { top: 100px; left: 12px; white-space: pre-line; color: #d2b582; font-size: 13px; line-height: 1.6; }
+.alert-history:first-line { color: #ffe4a0; font-weight: bold; }
+.alert-history:empty { display: none; }
+.radar-offline small { display: block; padding: 5px 4px; margin-top: 5px; background: #160e06d9; color: #ffe2a7; letter-spacing: normal; font: 13px "Trebuchet MS", sans-serif; }

@@ -5,7 +5,7 @@
 // dots), road wheels and hub caps line the tracks, and a dark rear plate with exhausts closes the back
 // (the sprites' rear band). Also the pieces the tanks share: white gun barrels with fume extractors and
 // muzzle brakes, ring hatches, and the launcher family's hull, round cab and traversing mount.
-import { MAT, box, cbox, cyl, hull, dome, sphere, lathe, prism } from '../kit.js';
+import { MAT, box, cbox, frustum, cyl, hull, dome, sphere, lathe, prism } from '../kit.js';
 import { PAL } from '../palette.js';
 import { bolts } from '../detail.js';
 
@@ -63,8 +63,19 @@ export function tankHull(b, { length, width, trackW = 0.15, trackH = 0.12, deck 
     b.add(MAT.DARK, cyl(0.013, 0.013, 0.042, 8, { p: [-hl - 0.021, deck - 0.075, s * inner * 0.28], r: ALONG, color: 0x0c0c12 }));
   }
   if (lamps) for (const s of [-1, 1]) b.add(MAT.METAL, cyl(0.017, 0.02, 0.016, 8, { p: [fl + 0.006, fender + 0.03, s * tz], r: ALONG, color: PAL.machineLight }));
-  const studs = [];
-  for (const s of [-1, 1]) for (const x of [-fl + 0.06, 0, fl - 0.06]) studs.push([x, deck + 0.002, s * (hw - 0.04)]);
+  // Break up the silhouette with three replaceable plates over each track.
+  // The pale paired bars mark the bow even with the gun facing aft.
+  const studs = [], span = (fl - c) * 2 / 3;
+  for (const s of [-1, 1]) {
+    const z = s * (hw - 0.057);
+    b.add(MAT.DARK, box(3 * span, 0.009, 0.092, { p: [0, deck, z], color: PAL.navy }));
+    for (const i of [-1, 0, 1]) {
+      b.add(MAT.HOUSE, box(span - 0.016, 0.014, 0.079, { p: [i * span, deck + 0.008, z], color: i === 0 ? RECESS : 0xdadce0 }));
+      studs.push([i * span - span * 0.32, deck + 0.016, z]);
+    }
+    for (const dx of [0.04, 0.095]) b.add(MAT.METAL, box(0.029, 0.006, 0.08,
+      { p: [fl - c - dx, deck + 0.016, z], color: PAL.white }));
+  }
   bolts(b, studs, { r: 0.013, h: 0.012, color: PAL.machineLight });
   return { deck, hl, hw, fl, inner };
 }
@@ -77,6 +88,20 @@ export function barrel(b, node, { len, z = 0, r = 0.028, brake = 0.042, pitch = 
   b.add(MAT.METAL, cyl(r * 1.55, r * 1.55, len * 0.1, 10, { p: at(0.05), r: lie, color: PAL.navy }), node);
   b.add(MAT.METAL, cyl(brake, brake, len * 0.13, 8, { p: at(0.93), r: lie, color: PAL.machineLight }), node);
   b.add(MAT.DARK, cyl(brake * 1.02, brake * 1.02, len * 0.025, 8, { p: at(0.93), r: lie, color: 0x101018 }), node);
+  b.add(MAT.DARK, cyl(brake * 0.65, brake * 0.65, 0.004, 8, { p: at(0.995), r: lie, color: 0x0a0a10 }), node);
+  b.add(MAT.DARK, cyl(r * 1.1, r * 1.1, len * 0.05, 6, { p: at(0.39), r: lie, color: PAL.gunmetal }), node);
+}
+
+/** Sloped cheek armour under the sights, riding with the turret. */
+export function turretCheeks(b, radius) {
+  for (const s of [-1, 1]) {
+    const z = radius * s, r = [s * 0.48, 0, 0];
+    b.add(MAT.DARK, box(0.25, 0.048, 0.084, { p: [-0.024, 0.057, z * 0.85], r, color: PAL.navy }), 'turret');
+    for (const x of [-0.085, 0.038]) {
+      b.add(MAT.HOUSE, frustum(0.114, 0.086, 0.096, 0.066, 0.051, { p: [x, 0.05, z * 0.93 - s * 0.012], r, color: 0xd8dde2 }), 'turret');
+    }
+    b.add(MAT.METAL, box(0.061, 0.014, 0.026, { p: [0.039, 0.101, z * 0.98], r, color: PAL.blueGlow }), 'turret');
+  }
 }
 
 /** A raised ring hatch or cupola lying flat: house ring (its chamfer catches the highlight), dark well, metal lid boss. */

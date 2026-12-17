@@ -30,3 +30,39 @@ export function bloomSize(preset, w, h) {
 
 /** Large maps drop to three terrain vertices per tile side (spec §5.2). */
 export function terrainSubFor(mapW, preset) { return mapW > 64 ? Math.min(3, preset.terrainSub) : preset.terrainSub; }
+
+// Scale only the battle's offscreen buffers. Two slow seconds ease the load;
+// six good ones restore one step, so a single hitch never changes the picture.
+const SCALES = [1, 0.85, 0.7];
+export class BattleResolution {
+  level = 0;
+  seconds = 0;
+  frames = 0;
+  slow = 0;
+  fast = 0;
+
+  get scale() { return SCALES[this.level]; }
+
+  frame(dt, active, enabled = true) {
+    if (!enabled || !active || !(dt > 0) || dt > 0.5) {
+      if (!enabled) this.level = 0;
+      this.seconds = this.frames = this.slow = this.fast = 0;
+      return this.scale;
+    }
+    this.seconds += dt;
+    this.frames++;
+    if (this.seconds < 1 - 1e-9) return this.scale;
+    const fps = this.frames / this.seconds;
+    this.seconds = this.frames = 0;
+    this.slow = fps < 45 ? this.slow + 1 : 0;
+    this.fast = fps >= 55 ? this.fast + 1 : 0;
+    if (this.slow >= 2) {
+      this.level = Math.min(SCALES.length - 1, this.level + (fps < 24 ? 2 : 1));
+      this.slow = 0;
+    } else if (this.fast >= 6) {
+      this.level = Math.max(0, this.level - 1);
+      this.fast = 0;
+    }
+    return this.scale;
+  }
+}

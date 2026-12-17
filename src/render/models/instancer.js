@@ -5,7 +5,32 @@ import { MAT } from './kit.js';
 import { getMaterial, HOUSE_TINTED, depthMaterialFor } from './materials.js';
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+const bounds = new THREE.Sphere();
 const local = new THREE.Matrix4(), tmp = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+
+// One byte per hull, shared by all its painted parts. Keep this on the battle's own
+// geometry views: icons, previews and other battles use the same cached vertices.
+const damageBuffer = (capacity) => new THREE.InstancedBufferAttribute(new Uint8Array(capacity), 1, true).setUsage(THREE.DynamicDrawUsage);
+function paintedGeometry(source, damage) {
+  const g = new THREE.BufferGeometry();
+  Object.assign(g.attributes, source.attributes);
+  g.setIndex(source.index);
+  g.setAttribute('aDamage', damage);
+  g.boundingSphere = source.boundingSphere;
+  return g;
+}
+
+function release(scene, mesh) {
+  const g = mesh.geometry;
+  if (g.hasAttribute('aDamage')) {
+    // The cached model owns the shared vertex buffers.
+    g.setIndex(null);
+    for (const name in g.attributes) if (name !== 'aDamage') g.deleteAttribute(name);
+    g.dispose();
+  }
+  scene.remove(mesh);
+  mesh.dispose();
+}
 
 /** A node's own transform: move to its pivot, then turn, slide or scale by `v`. Part geometry lives in this space. */
 export function nodeLocal(node, v, out) {
@@ -26,11 +51,12 @@ export function nodeMatricesAtRest(def, root = new THREE.Matrix4()) {
 }
 
 export class InstancedModel {
-  constructor(def, scene, { capacity = 8, castShadow = true } = {}) {
+  constructor(def, scene, { capacity = 8, castShadow = true, damageable = false } = {}) {
     this.def = def;
     this.scene = scene;
     this.castShadow = castShadow;
     this.capacity = capacity;
+    this.damage = damageable ? damageBuffer(capacity) : null;
     this.count = 0;
     this.handles = [];
     this.nodeNames = Object.keys(def.nodes);
@@ -41,7 +67,9 @@ export class InstancedModel {
   }
 
   createMesh(part, capacity) {
-    const mesh = new THREE.InstancedMesh(part.geometry, getMaterial(part.material), capacity);
+    const painted = part.material === MAT.HOUSE || part.material === MAT.PAINT || part.material === MAT.METAL;
+    const geometry = this.damage && painted ? paintedGeometry(part.geometry, this.damage) : part.geometry;
+    const mesh = new THREE.InstancedMesh(geometry, getMaterial(part.material), capacity);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.count = 0;
     mesh.frustumCulled = false;
@@ -78,11 +106,15 @@ export class InstancedModel {
 
   grow() {
     const capacity = this.capacity * 2;
+    if (this.damage) {
+      const larger = damageBuffer(capacity);
+      larger.array.set(this.damage.array);
+      this.damage = larger;
+    }
     this.meshes = this.meshes.map((old, i) => {
       const part = this.def.parts[i];
       const oldTread = part.geometry.getAttribute('aTread')?.array ?? null;
-      this.scene.remove(old);
-      old.dispose();
+      release(this.scene, old);
       const mesh = this.createMesh(part, capacity);
       mesh.instanceMatrix.array.set(old.instanceMatrix.array);
       if (old.instanceColor) mesh.instanceColor.array.set(old.instanceColor.array);
@@ -92,10 +124,25 @@ export class InstancedModel {
     this.capacity = capacity;
   }
 
-  update() {
+  // A camera only changes GPU slots. Keep logical handles and fog visibility intact
+  // for selection, simulation events, wrecks and the next frame after a camera jump.
+  update(frustum = null) {
     const nodes = this.def.nodes;
-    for (let s = 0; s < this.count; s++) {
-      const h = this.handles[s];
+    let changed = false, drawn = 0;
+    for (let i = 0; i < this.count; i++) {
+      const h = this.handles[i];
+      if (frustum) {
+        if (!h.visible) continue;
+        bounds.center.setFromMatrixPosition(h.matrix);
+        // Allow for projecting parts and shadows cast into view, including from aircraft.
+        bounds.radius = 2 * (this.def.radius ?? 1) + 1 + Math.max(0, bounds.center.y);
+        if (!frustum.intersectsSphere(bounds)) continue;
+      }
+      const s = drawn++;
+      if (this.damage) {
+        const amount = Math.round(255 * (h.params.damage ?? 0));
+        if (this.damage.array[s] !== amount) { this.damage.array[s] = amount; changed = true; }
+      }
       if (!h.visible) { for (const mesh of this.meshes) mesh.setMatrixAt(s, hidden); continue; }
       for (let n = 0; n < this.nodeNames.length; n++) {
         const node = nodes[this.nodeNames[n]];
@@ -108,22 +155,23 @@ export class InstancedModel {
         const mesh = this.meshes[p];
         mesh.setMatrixAt(s, this.nodeMatrices[this.partNode[p]]);
         if (mesh.instanceColor) mesh.setColorAt(s, h.color);
+        const tread = mesh.geometry.attributes.aTread;
+        if (tread) tread.array[s] = h.params.tread ?? 0;
       }
     }
+    if (changed) this.damage.needsUpdate = true;
     for (let p = 0; p < this.meshes.length; p++) {
       const mesh = this.meshes[p];
-      mesh.count = this.count;
+      mesh.count = drawn;
+      if (!drawn) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      const tread = this.def.parts[p].geometry.getAttribute('aTread');
-      if (tread) {
-        for (let s = 0; s < this.count; s++) tread.array[s] = this.handles[s].params.tread ?? 0;
-        tread.needsUpdate = true;
-      }
+      const tread = mesh.geometry.attributes.aTread;
+      if (tread) tread.needsUpdate = true;
     }
   }
 
   dispose() {
-    for (const mesh of this.meshes) { this.scene.remove(mesh); mesh.dispose(); }
+    for (const mesh of this.meshes) release(this.scene, mesh);
   }
 }

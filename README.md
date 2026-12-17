@@ -34,6 +34,9 @@ ships arriving at Arrakis before the title. The main menu: campaign, skirmish se
 opponents with house and difficulty, tech level, worms, visibility, map size and seed, credits, speed),
 options, controls, original game files, credits and full screen; Esc in battle opens the game menu.
 
+In Skirmish, use a map seed from 1 to 999999 or leave it blank for a random map.
+Small maps hold two opponents. A third opponent waits in reserve until you choose a larger map.
+
 ## The opening
 
 The main menu starts like the Mega Drive release: a black screen asks for a key or a click (browsers only
@@ -144,13 +147,25 @@ opens any campaign screen (`campaign`, `campaign-house`, `campaign-join`, `campa
 Browsers may keep Ctrl + digit for switching tabs; Ctrl + Shift + digit always works.
 `?scheme=modern` swaps to right-click orders.
 
+The three most recent location alerts stay on screen for up to 15 seconds. Space centres the
+camera on the latest one. An online radar marks that spot for five seconds.
+
 ## Base building
+
+With **Frame-rate check** on, two slow seconds can temporarily reduce the 3D rendering
+resolution to 85% or 70% per axis. Six smooth seconds restore one step. The HUD stays sharp
+and your saved graphics preset stays the same. Turn the check off for fixed resolution.
+
+The first skirmish guide points out the MCV, then the Wind Trap and Spice Refinery.
+Choose **Skip guide** to dismiss it. Once you skip it or place a Refinery, you can bring it
+back from **Options → Skirmish guide**. If the radar is offline, its label tells you why.
 
 Deploy the MCV to get a Construction Yard; its sidebar strip then offers what the tech tree allows.
 Structures go on rock next to your base; tiles without your concrete cost hit points (the ghost shows
 green = concrete, yellow = bare rock, red = blocked). Wind Traps power the base — short power slows
 production and switches the radar off. Every Refinery comes with a Harvester; full loads are worth 700
-credits, Refineries and Silos store them. A Harvester drives into its Refinery's docking pad to unload
+credits. Starting credits set the initial storage limit until Refineries alone exceed it (1005 each).
+Each Silo adds another 1000 storage immediately, even while the starting allowance is active. A Harvester drives into its Refinery's docking pad to unload
 (one at a time, the others wait by the entrance), then backs out and returns to the field. Selling refunds half the price times the health left;
 repairs cost up to 40 % of the price. Building repairs run at a quarter of their normal rate for three
 seconds after taking damage, for players and computers alike; they charge only for the health restored. An Outpost with enough power turns the radar on. Explored ground

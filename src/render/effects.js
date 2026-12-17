@@ -15,6 +15,7 @@ const VERT = `
 attribute vec2 aAlpha;   // opacity, and a per-particle seed that turns the smoke's noise
 varying float vAlpha;
 varying float vTail;
+varying float vShape;
 varying vec3 vColor;
 varying vec2 vUv;
 varying vec2 vNoiseUv;
@@ -25,7 +26,9 @@ void main() {
   float len = length(tail);
   vec2 along = len > 1e-5 ? -tail / len : vec2(1.0, 0.0);
   vec2 side = vec2(-along.y, along.x);
-  center.xy += along * (position.x * (len + size) - len * 0.5) + side * (position.y * size);
+  vShape = instanceMatrix[2].x;   // 0: soft sprite, 1: turbulent fire, 2: ground pressure front
+  if (vShape > 1.5) center.xyz += mat3(modelViewMatrix) * vec3(position.x, 0.0, -position.y) * size;
+  else center.xy += along * (position.x * (len + size) - len * 0.5) + side * (position.y * size);
   gl_Position = projectionMatrix * center;
   vUv = uv;
   vTail = len / (len + size);
@@ -43,6 +46,7 @@ const FRAG = `
 uniform sampler2D uNoise;
 varying float vAlpha;
 varying float vTail;
+varying float vShape;
 varying vec3 vColor;
 varying vec2 vUv;
 varying vec2 vNoiseUv;
@@ -50,12 +54,28 @@ void main() {
   float r = length(vUv - 0.5) * 2.0;
   float tail = mix(1.0, vUv.x, vTail);   // a streak is brightest at its head
 #ifdef ADDITIVE
-  float soft = pow(clamp(1.0 - r, 0.0, 1.0), 1.6) * tail;
-  gl_FragColor = vec4(vColor * soft * vAlpha, 1.0);
+  vec3 heat = vColor;
+  float soft;
+  if (vShape > 1.5) {
+    float dust = texture2D(uNoise, vNoiseUv).r;
+    float front = 0.8 + 0.24 * (dust - 0.5);
+    heat *= smoothstep(0.22, 0.68, dust);
+    soft = 1.0 - smoothstep(0.0, 0.14, abs(r - front));
+  } else {
+    if (vShape > 0.5) {
+      float n = texture2D(uNoise, vNoiseUv).r;
+      r += (0.5 - n) * 0.78;
+      heat.gb *= mix(0.12, 1.0, smoothstep(0.0, 0.8, n - r * 0.32));
+    }
+    // A bright narrow core survives minification, with a hot leading end on moving shots.
+    float core = max(0.0, 1.0 - abs(vUv.y - 0.5) * 6.0);
+    soft = pow(clamp(1.0 - r, 0.0, 1.0), 1.6) * tail + vTail * core * vUv.x * (1.0 - smoothstep(0.85, 1.0, r));
+  }
+  gl_FragColor = vec4(heat * soft * vAlpha, 1.0);
 #else
   float n = texture2D(uNoise, vNoiseUv).r;
-  float soft = pow(clamp(1.0 - r + (n - 0.5) * 0.55, 0.0, 1.0), 1.4) * tail;   // a billowing edge, not a disc
-  vec3 c = vColor * (0.8 + 0.3 * vUv.y) * (0.86 + 0.28 * n);   // lit from above, curdled
+  float soft = pow(clamp(1.0 - r + (n - 0.5) * 0.72, 0.0, 1.0), 1.12) * tail;   // a billowing edge, not a disc
+  vec3 c = vColor * (0.56 + 0.72 * vUv.y) * (0.68 + 0.64 * n);   // lit from above, curdled
   gl_FragColor = vec4(c, clamp(soft * (0.55 + 0.9 * n), 0.0, 1.0) * vAlpha);
 #endif
 }`;
@@ -88,6 +108,7 @@ function smokeNoise() {
 }
 
 const ONE = [1, 1, 1], SIZE = [0.3, 0.3], FADE = [1, 0];
+const FLASH_S = 0.14;
 const WIND_X = 0.16, WIND_Z = 0.07;   // tiles/s² for fully turbulent smoke: a light breeze across the battle
 
 export class ParticlePool {
@@ -104,6 +125,7 @@ export class ParticlePool {
     this.alpha = new Float32Array(N * 2);
     this.phys = new Float32Array(N * 4);   // drag, gravity, turbulence, stretch (seconds of velocity drawn as a streak)
     this.seed = new Float32Array(N);
+    this.shape = new Uint8Array(N);
     const geo = new THREE.PlaneGeometry(1, 1);
     this.alphaAttr = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2);
     this.alphaAttr.setUsage(THREE.DynamicDrawUsage);
@@ -124,7 +146,7 @@ export class ParticlePool {
   }
 
   /**
-   * One particle from template `t` (size, color, color2, alpha, drag, gravity, turb, stretch; all optional)
+   * One particle from template `t` (size, color, color2, alpha, drag, gravity, turb, stretch, fire, front; all optional)
    * at a position with a velocity, living `life` seconds; `scale` multiplies its size and `shade` its
    * colour. Returns its slot, or -1 when the pool is full. Allocates nothing.
    */
@@ -142,6 +164,7 @@ export class ParticlePool {
     this.alpha[i * 2] = a[0]; this.alpha[i * 2 + 1] = a[1];
     this.phys[f] = t.drag ?? 0; this.phys[f + 1] = t.gravity ?? 0; this.phys[f + 2] = t.turb ?? 0; this.phys[f + 3] = t.stretch ?? 0;
     this.seed[i] = Math.random();
+    this.shape[i] = t.front ? 2 : t.fire ? 1 : 0;
     return i;
   }
 
@@ -156,6 +179,7 @@ export class ParticlePool {
     this.age[i] = this.age[last];
     this.life[i] = this.life[last];
     this.seed[i] = this.seed[last];
+    this.shape[i] = this.shape[last];
     this.size.copyWithin(i * 2, last * 2, last * 2 + 2);
     this.col.copyWithin(i * 6, last * 6, last * 6 + 6);
     this.alpha.copyWithin(i * 2, last * 2, last * 2 + 2);
@@ -184,11 +208,12 @@ export class ParticlePool {
       pos[p] += vx * dt;
       pos[p + 1] += vy * dt;
       pos[p + 2] += vz * dt;
-      const t = age / this.life[i];
+      // One-frame tracers and flashes still need a bright first sample below 30 fps.
+      const t = this.age[i] <= dt && this.life[i] < 0.12 ? Math.min(0.35, age / this.life[i]) : age / this.life[i];
       const s = this.size[i * 2] + (this.size[i * 2 + 1] - this.size[i * 2]) * t, st = phys[f + 3];
       const o = i * 16;
       m.fill(0, o, o + 16);
-      m[o] = s; m[o + 15] = 1;
+      m[o] = s; m[o + 8] = this.shape[i]; m[o + 15] = 1;
       if (st) { m[o + 4] = -vx * st; m[o + 5] = -vy * st; m[o + 6] = -vz * st; }
       m[o + 12] = pos[p]; m[o + 13] = pos[p + 1]; m[o + 14] = pos[p + 2];
       const q = i * 6;
@@ -222,15 +247,16 @@ export class ParticlePool {
 
 // Templates: what a kind of particle looks like and how it moves. Glow colours run above 1 for the bloom.
 const T = {
-  flash:     { size: [0.3, 0.45], color: [7, 4.5, 1.6] },
-  jet:       { size: [0.16, 0.08], color: [8, 5.5, 2.2], color2: [3, 1.2, 0.3], drag: 9, stretch: 0.05 },
-  spark:     { size: [0.05, 0.02], color: [7, 4.5, 1.6], color2: [3, 0.8, 0.1], drag: 1.2, gravity: 7, stretch: 0.03 },
-  metal:     { size: [0.045, 0.02], color: [9, 8, 6], color2: [4, 1.6, 0.3], drag: 1.5, gravity: 6, stretch: 0.035 },
+  front:     { front: true, size: [0.44, 3.2], color: [1.1, 0.62, 0.25], alpha: [0.62, 0] },
+  flash:     { size: [0.24, 0.4], color: [7, 4.5, 1.6] },
+  jet:       { size: [0.18, 0.07], color: [8, 5.5, 2.2], color2: [3, 1.2, 0.3], drag: 6, stretch: 0.082 },
+  spark:     { size: [0.05, 0.02], color: [7, 4.5, 1.6], color2: [3, 0.8, 0.1], drag: 1.2, gravity: 7, stretch: 0.062 },
+  metal:     { size: [0.045, 0.02], color: [9, 8, 6], color2: [4, 1.6, 0.3], drag: 1.5, gravity: 6, stretch: 0.064 },
   tracer:    { size: [0.055, 0.05], color: [8, 6.2, 2.6], stretch: 0.042 },
   shell:     { size: [0.1, 0.08], color: [9, 5, 1.6], stretch: 0.034 },
   plasma:    { size: [0.13, 0.1], color: [9, 7.5, 5], stretch: 0.03 },
-  flare:     { size: [0.17, 0.11], color: [9, 6, 2.4], color2: [4, 1.4, 0.2], stretch: 0.022 },
-  fireball:  { size: [0.6, 1.4], color: [8, 3.4, 0.9], color2: [1.8, 0.35, 0.08], drag: 3 },
+  flare:     { size: [0.21, 0.1], color: [9, 6, 2.4], color2: [4, 1.4, 0.2], stretch: 0.033 },
+  fireball:  { fire: true, size: [0.55, 1.55], color: [5.2, 2.5, 0.55], color2: [1.8, 0.35, 0.08], drag: 3 },
   core:      { size: [0.8, 1.3], color: [8, 6, 3.4], color2: [4, 1.5, 0.35] },
   ember:     { size: [0.06, 0.03], color: [6, 2.4, 0.5], color2: [1.5, 0.25, 0.02], drag: 0.8, gravity: 2.5, stretch: 0.02 },
   flame:     { size: [0.28, 0.08], color: [6, 2.4, 0.5], color2: [1.4, 0.3, 0.05] },
@@ -242,7 +268,7 @@ const T = {
 
   gunSmoke:  { size: [0.2, 0.6], color: [0.36, 0.34, 0.31], alpha: [0.5, 0], drag: 1.5, turb: 0.3 },
   backblast: { size: [0.16, 0.85], color: [0.74, 0.71, 0.66], color2: [0.62, 0.6, 0.57], alpha: [0.55, 0], drag: 3, turb: 0.5 },
-  trail:     { size: [0.16, 0.62], color: [0.8, 0.78, 0.74], color2: [0.6, 0.59, 0.57], alpha: [0.52, 0], drag: 1.6, turb: 0.45 },
+  trail:     { size: [0.19, 0.66], color: [0.8, 0.78, 0.74], color2: [0.6, 0.59, 0.57], alpha: [0.68, 0], drag: 1.6, turb: 0.45 },
   gasTrail:  { size: [0.12, 0.5], color: [0.4, 0.75, 0.3], alpha: [0.5, 0], drag: 1.2, turb: 0.4 },
   dhSmoke:   { size: [0.25, 1.2], color: [0.82, 0.8, 0.76], color2: [0.6, 0.59, 0.57], alpha: [0.6, 0], drag: 0.8, turb: 0.5 },
   soot:      { size: [0.6, 2.2], color: [0.17, 0.15, 0.13], color2: [0.42, 0.4, 0.38], alpha: [0.78, 0], drag: 1, turb: 0.35 },
@@ -299,17 +325,17 @@ export class Effects {
     if (!this.lights.length) return;
     const l = this.lights[this.nextLight++ % this.lights.length];
     l.light.position.set(x, y + 0.25, z);
-    l.light.intensity = intensity;
-    l.t = 0.09;
+    l.light.intensity = l.peak = intensity;
+    l.t = FLASH_S;
   }
 
   /** A gun's flash: a bright bloom and, given the direction it fired (radians), a jet of flame out of the barrel. */
   muzzle(x, y, z, big = false, dir = null) {
-    this.glow.spawn(T.flash, x, y, z, 0, 0, 0, 0.07, big ? 1.8 : 1);
+    this.glow.spawn(T.flash, x, y, z, 0, 0, 0, 0.085, big ? 1.48 : 0.95);
     if (dir !== null) {
       const c = Math.cos(dir), s = Math.sin(dir), v = big ? 5 : 3.5;
-      this.glow.spawn(T.jet, x, y, z, c * v, 0, s * v, 0.06, big ? 1.5 : 0.8);
-      if (big) for (let side = -1; side <= 1; side += 2) this.glow.spawn(T.jet, x, y, z, -s * side * 2.5 + c, 0, c * side * 2.5 + s, 0.05, 0.7);   // the muzzle brake's side vents
+      this.glow.spawn(T.jet, x, y, z, c * v, 0, s * v, 0.09, big ? 1.6 : 0.8);
+      if (big) for (let side = -1; side <= 1; side += 2) this.glow.spawn(T.jet, x, y, z, -s * side * 2.5 + c, 0, c * side * 2.5 + s, 0.075, 0.76);   // the muzzle brake's side vents
     }
     if (big) for (let k = 0; k < this.count(3); k++) this.smoke.spawn(T.gunSmoke, x, y, z, rnd(-0.3, 0.3) + (dir === null ? 0 : Math.cos(dir) * 0.6), rnd(0.2, 0.6), rnd(-0.3, 0.3) + (dir === null ? 0 : Math.sin(dir) * 0.6), rnd(0.5, 0.9));
     this.flash(x, y, z, big ? 6 : 2.5);
@@ -412,6 +438,7 @@ export class Effects {
     if (shell) {
       this.glow.spawn(T.fireball, x, y + 0.05, z, 0, 0.4, 0, 0.22, 0.3);
       this.smoke.spawn(T.puff, x, y, z, 0, 0.3, 0, rnd(0.9, 1.3), 0.9, 0.95);
+      this.pressure(x, y, z, 0.52);
       this.flash(x, y, z, 2.5);
     }
   }
@@ -427,6 +454,11 @@ export class Effects {
     this.burst(x, y, z, s, n, surface);
   }
 
+  /** An expanding, ground-aligned pressure front. Shares the glow pool and its draw call. */
+  pressure(x, y, z, scale) {
+    this.glow.spawn(T.front, x, y, z, 0, 0, 0, 0.29, scale);
+  }
+
   /** The body of every explosion: a white-hot core, a fireball, sparks and embers, thrown dirt (on the ground), a ring of dust and a column of smoke. */
   burst(x, y, z, s, n, surface) {
     const N = this.count(n);
@@ -434,12 +466,19 @@ export class Effects {
     for (let k = 0; k < N; k++) {
       this.glow.spawn(T.fireball, x + rnd(-0.15, 0.15) * s, y, z + rnd(-0.15, 0.15) * s, rnd(-1, 1) * s * 1.6, rnd(0.2, 1.4) * s * 1.6, rnd(-1, 1) * s * 1.6, rnd(0.35, 0.7), s);
     }
-    for (let k = 0; k < Math.ceil(N / 2); k++) this.glow.spawn(T.spark, x, y, z, rnd(-4, 4) * s, rnd(1, 4.5) * s, rnd(-4, 4) * s, rnd(0.3, 0.7));
+    // A fan of incandescent fragments breaks out beyond the fireball.
+    const sparks = Math.ceil(N / 2);
+    for (let k = 0; k < sparks; k++) {
+      const a = TAU * (k + Math.random()) / sparks, speed = rnd(3.5, 6.5) * Math.sqrt(s);
+      this.glow.spawn(T.spark, x, y, z, Math.cos(a) * speed, rnd(1.3, 3.8) * s, Math.sin(a) * speed, rnd(0.3, 0.58));
+    }
     for (let k = 0; k < Math.ceil(N / 5); k++) this.glow.spawn(T.ember, x, y + 0.1, z, rnd(-1.5, 1.5) * s, rnd(1.5, 3) * s, rnd(-1.5, 1.5) * s, rnd(0.8, 1.5));
     for (let k = 0; k < Math.ceil(N / 2); k++) {
       this.smoke.spawn(T.soot, x + rnd(-0.3, 0.3) * s, y, z + rnd(-0.3, 0.3) * s, rnd(-0.4, 0.4), rnd(0.3, 0.9), rnd(-0.4, 0.4), rnd(1.8, 3.4), s, rnd(0.85, 1.1));
     }
+    this.flash(x, y, z, 4 + s * 6);
     if (!surface) return;
+    this.pressure(x, y, z, s * 1.55);
     tintGround(surface);
     for (let k = 0; k < Math.ceil(N / 2); k++) {
       const a = rnd(0, TAU), v = rnd(0.8, 2.2) * s;
@@ -450,7 +489,6 @@ export class Effects {
       const a = (k / ring) * TAU + rnd(-0.2, 0.2), v = rnd(1.6, 2.6) * s;
       this.smoke.spawn(RING, x, y - 0.1, z, Math.cos(a) * v, 0.15, Math.sin(a) * v, rnd(0.7, 1.1), s * 0.7);
     }
-    this.flash(x, y, z, 4 + s * 6);
   }
 
   smokePuff(x, y, z) {
@@ -499,7 +537,10 @@ export class Effects {
   update(dt) {
     this.glow.update(dt);
     this.smoke.update(dt);
-    for (const l of this.lights) if (l.t > 0 && (l.t -= dt) <= 0) { l.t = 0; l.light.intensity = 0; }
+    for (const l of this.lights) if (l.t > 0) {
+      l.t = Math.max(0, l.t - dt);
+      l.light.intensity = l.peak * (l.t / FLASH_S) ** 2;
+    }
   }
 
   /** Takes the pools and the flash lights off the scene and frees them. */

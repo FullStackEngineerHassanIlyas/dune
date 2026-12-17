@@ -52,6 +52,17 @@ export function loadProgress(store = storage()) {
   try { return cleanProgress(JSON.parse(store?.getItem(KEY) ?? 'null')); } catch { return emptyProgress(); }
 }
 
+/** A failed read must never be mistaken for permission to overwrite an unseen save. */
+export function updateProgress(update, store = storage()) {
+  if (!store) return null;
+  let raw;
+  try { raw = store.getItem(KEY); } catch { return null; }
+  let current;
+  try { current = cleanProgress(JSON.parse(raw)); } catch { current = emptyProgress(); }
+  const next = update(current);
+  return saveProgress(next, store) ? next : null;
+}
+
 /** Saves; false when the store is missing or refuses (private mode, full): the campaign goes on for this visit. */
 export function saveProgress(progress, store = storage()) {
   if (!store) return false;

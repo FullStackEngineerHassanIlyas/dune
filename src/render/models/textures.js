@@ -37,7 +37,8 @@ export function detailTexture() {
   for (let i = 0; i < N * N; i++) {
     const blotch = Math.min(1, Math.max(0, (0.62 - field[i]) / 0.3));   // grime gathers in the low spots
     const v = 1 - 0.1 * blotch - rnd() * 0.035;
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = Math.round(255 * v);
+    img.data[i * 4] = Math.round(255 * v);
+    img.data[i * 4 + 1] = Math.round(255 * field[i]);   // mask for scorch patches, independent of paint colour
     img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);

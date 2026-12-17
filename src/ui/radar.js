@@ -14,7 +14,11 @@ export class Radar {
     this.canvas.className = 'radar-canvas';
     this.label = document.createElement('div');
     this.label.className = 'radar-offline';
+    this.label.setAttribute('role', 'status');
+    this.reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.label.textContent = 'RADAR OFFLINE';
+    this.reason = document.createElement('small');
+    this.label.appendChild(this.reason);
     el.append(this.canvas, this.label);
     this.ctx = this.canvas.getContext('2d');
     this.tiles = document.createElement('canvas');
@@ -66,7 +70,8 @@ export class Radar {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  update(dt, { online, view }) {
+  update(dt, { online, view, hint = '', ping }) {
+    if (this.reason.textContent !== hint) this.reason.textContent = hint;
     this.resize();
     if (online !== this.online) {
       this.online = online;
@@ -95,6 +100,18 @@ export class Radar {
       c.beginPath();
       view.forEach((p, k) => { const x = ox + p.x * scale, y = oy + p.z * scale; if (k) c.lineTo(x, y); else c.moveTo(x, y); });
       c.closePath();
+      c.stroke();
+    }
+    if (ping) {
+      const x = ox + ping.x * scale, y = oy + ping.z * scale;
+      c.beginPath();
+      const radius = this.reducedMotion?.matches ? 7 : 8 + 3 * Math.cos(ping.left * Math.PI * 2);
+      c.arc(x, y, radius, 0, Math.PI * 2);
+      c.lineWidth = 4;
+      c.strokeStyle = '#381607';
+      c.stroke();
+      c.lineWidth = 2;
+      c.strokeStyle = '#ffe079';
       c.stroke();
     }
     c.restore();

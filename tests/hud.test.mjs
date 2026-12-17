@@ -57,3 +57,18 @@ test('a mission\'s objective line has its own slot: pause, resume and passing me
   assert.equal(line.style.display, 'none');
   assert.equal(kids.length, 2, 'one line, reused');
 });
+
+test('located alerts keep three distinct messages, snapshot the Space target and expire only while playing', () => {
+  const hud = new Hud(root, fakeDoc());
+  const spot = { x: 3, z: 5 };
+  for (const text of ['One', 'Two', 'Three', 'Four', 'Two']) hud.alert(text, spot);
+  spot.x = 8;
+  assert.equal(hud.history.textContent, 'Two  [Space]\nFour\nThree');
+  hud.update(20, 0);
+  assert.equal(hud.ping.x, 3);
+  hud.update(5);
+  assert.equal(hud.ping, null);
+  assert.ok(hud.history.textContent.includes('Two'));
+  hud.update(10);
+  assert.equal(hud.history.textContent, '');
+});

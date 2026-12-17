@@ -44,6 +44,13 @@ export function quad() {
   b.add(MAT.GLASS, hull([[0.103, 0.205, -0.105], [0.103, 0.205, 0.105], [0.046, 0.262, -0.1], [0.046, 0.262, 0.1], [0.08, 0.235, 0]].map(([x, y, z]) => [x + 0.004, y + 0.002, z]), { color: PAL.machine }));
   for (const s of [-1, 1]) b.add(MAT.METAL, rod([0.112, 0.2, s * 0.115], [0.05, 0.268, s * 0.11], 0.007, 5, { color: PAL.machineLight }));
   b.add(MAT.METAL, rod([0.05, 0.268, -0.11], [0.05, 0.268, 0.11], 0.007, 5, { color: PAL.machineLight }));
+  // Cage rails tie the windscreen frame back into the engine bay.
+  for (const s of [-1, 1]) {
+    const z = s * 0.108;
+    b.add(MAT.METAL, rod([0.05, 0.268, z], [-0.11, 0.305, z], 0.012, 5, { color: PAL.steel }));
+    b.add(MAT.METAL, rod([-0.11, 0.305, z], [-0.225, 0.21, z], 0.012, 5, { color: PAL.steel }));
+    b.add(MAT.GLASS, box(0.032, 0.028, 0.069, { p: [0.032, 0.288, s * 0.054], color: PAL.white }));
+  }
 
   // twin guns at the front corners of the cab
   for (const s of [-1, 1]) {

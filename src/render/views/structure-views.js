@@ -7,9 +7,10 @@
 // Walls get a post plus an arm towards each walled neighbour.
 import * as THREE from 'three';
 import { HOUSES } from '../../data/houses.js';
-import { structureVisibleTo } from '../../sim/fog.js';
+import { isVisible, structureVisibleTo } from '../../sim/fog.js';
 import { lerpAngle } from '../../sim/geometry.js';
 import { InstancedModel } from '../models/instancer.js';
+import { scorch } from './pose.js';
 import { modelDef, structureModelId } from '../models/index.js';
 import { modelTop } from '../wrecks.js';
 import { screenToStructure } from '../picking.js';
@@ -46,8 +47,13 @@ export class StructureViews {
 
   model(id) {
     let m = this.models.get(id);
-    if (!m) { m = new InstancedModel(modelDef(id), this.scene); this.models.set(id, m); }
+    if (!m) { m = new InstancedModel(modelDef(id), this.scene, { damageable: true }); this.models.set(id, m); }
     return m;
+  }
+
+  recoil(id) {
+    const v = this.views.get(id);
+    if (v) v.recoil = 0.24;
   }
 
   notify(e, now) {
@@ -59,7 +65,7 @@ export class StructureViews {
   }
 
   /** `alpha` is how far the frame is between the last tick and the next (turrets turn through it); 1 shows the tick's end. */
-  sync(world, now, alpha = 1) {
+  sync(world, now, alpha = 1, frustum = null) {
     for (const s of world.structures.values()) if (!this.views.has(s.id)) this.create(s, now);
     for (const [id, v] of this.views) {
       if (world.structures.has(id)) continue;
@@ -67,7 +73,7 @@ export class StructureViews {
       if (now - v.dying >= (v.collapse ? COLLAPSE_MS : SINK_MS)) { for (const h of v.handles) v.model(h).remove(h); this.views.delete(id); }
     }
     for (const [id, v] of this.views) this.pose(world, world.structures.get(id) ?? v.last, v, now, alpha);
-    for (const m of this.models.values()) m.update();
+    for (const m of this.models.values()) m.update(frustum);
   }
 
   /** Frees the instanced meshes; the shared model geometry and materials stay for the next battle. */
@@ -102,6 +108,15 @@ export class StructureViews {
     if (v.collapse) this.collapse(main.matrix, v, now);
     else main.matrix.makeScale(1, Math.max(0.02, scale), 1).setPosition(v.cx, v.y, v.cz);
     const p = main.params;
+    // In fog a scouted enemy building remains on the map. Keep its last observed
+    // condition until the viewer can see it again.
+    if (visible && (!this.viewer || world.visibility !== 'fog' || isVisible(world, this.viewer, Math.floor(v.cx), Math.floor(v.cz)))) {
+      p.damage = scorch(s);
+    }
+    if (v.recoil !== undefined) {
+      v.recoil = Math.max(0, v.recoil - dt);
+      p.barrel = -0.09 * (v.recoil / 0.24) ** 2;
+    }
     p.crane = now * 0.00025;
     p.fan = now * 0.004;
     p.dish = now * 0.0012;
@@ -119,6 +134,7 @@ export class StructureViews {
       const nx = s.x + dx, ny = s.y + dy;
       const other = map.inBounds(nx, ny) ? world.structures.get(map.structure[map.idx(nx, ny)]) : null;
       h.visible = visible && !!other?.type.isWall;
+      h.params.damage = p.damage;
       if (v.collapse) h.matrix.multiplyMatrices(main.matrix, turn.makeRotationY(yaw));
       else h.matrix.makeRotationY(yaw).scale({ x: 1, y: Math.max(0.02, scale), z: 1 }).setPosition(v.cx, v.y, v.cz);
     });

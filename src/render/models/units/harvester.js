@@ -63,6 +63,14 @@ export function harvester() {
   b.add(MAT.HOUSE, holedPlate(rect(REAR + 0.035, NOSE, -HW + R + 0.012, HW - R - 0.012), [key, ...vents], 0.05, 0.018, { p: [0, TOP - 0.004, 0] }));
   b.add(MAT.HOUSE, box(0.3, 0.004, 0.25, { p: [-0.01, TOP + 0.002, -0.01], color: RECESS }));
   for (const x of [-0.215, -0.315]) b.add(MAT.HOUSE, box(0.07, 0.004, 0.2, { p: [x, TOP + 0.002, -0.02], color: RECESS }));
+  // Exposed radiator fins and twin brass rails along the service deck.
+  for (const x of [-0.215, -0.315]) for (let i = -2; i <= 2; i++) {
+    b.add(MAT.METAL, box(0.058, 0.018, 0.014, { p: [x, TOP + 0.036, i * 0.032 - 0.02], color: PAL.steel }));
+  }
+  for (const z of [-0.163, 0.163]) {
+    for (const x of [-0.421, 0.062]) b.add(MAT.DARK, box(0.055, 0.043, 0.042, { p: [x, TOP + 0.054, z], color: PAL.navy }));
+    b.add(MAT.METAL, cyl(0.014, 0.014, 0.51, 6, { p: [-0.18, TOP + 0.075, z], r: [0, 0, Math.PI / 2], color: PAL.gold }));
+  }
 
   // hood: dark visor slot across it, a seam running back to the key
   const vx = 0.41, { top: vt } = station(vx), slope = Math.atan2(station(vx + 0.01).top - station(vx - 0.01).top, 0.02);

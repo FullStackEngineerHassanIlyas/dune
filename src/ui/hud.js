@@ -14,6 +14,7 @@ export class Hud {
     this.el = doc.createElement('div');
     this.el.className = 'message-bar';
     root.appendChild(this.el);
+    this.recent = [];
     this.timer = 0;
     this.held = null;
     this.goal = null;   // the objective line, made on first use
@@ -48,7 +49,37 @@ export class Hud {
     if (this.goal.style.display !== display) this.goal.style.display = display;
   }
 
-  update(dt) {
+  /** Remember only alerts that Space can locate. The controller reuses its spot object. */
+  alert(text, { x, z }) {
+    if (!this.history) {
+      this.history = this.doc.createElement('div');
+      this.history.className = 'alert-history';
+      this.history.setAttribute?.('role', 'status');
+      this.root.appendChild(this.history);
+    }
+    this.recent = this.recent.filter((entry) => entry.text !== text);
+    this.recent.unshift({ text, x, z, left: 15 });
+    this.recent.length = Math.min(this.recent.length, 3);
+    this.showHistory();
+  }
+
+  showHistory() {
+    this.history.textContent = this.recent.map(({ text }, i) => i ? text : `${text}  [Space]`).join('\n');
+  }
+
+  get ping() {
+    const latest = this.recent[0];
+    return latest?.left > 10 ? latest : null;
+  }
+
+  update(dt, live = dt) {
+    if (this.recent.length) {
+      for (const entry of this.recent) entry.left -= live;
+      if (this.recent.at(-1).left <= 0) {
+        this.recent = this.recent.filter((entry) => entry.left > 0);
+        this.showHistory();
+      }
+    }
     if (this.timer > 0 && (this.timer -= dt) > 0) return;
     this.timer = 0;
     if (this.held) { if (this.el.textContent !== this.held) this.el.textContent = this.held; this.el.classList.add('show'); }

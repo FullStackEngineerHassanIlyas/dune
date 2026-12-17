@@ -8,15 +8,15 @@ export const WIND = { x: 0.16, z: 0.07 };
 
 // Templates: sizes are for k = 1.
 const T = {
-  grey:     { size: [0.12, 0.65], color: [0.26, 0.25, 0.24], color2: [0.5, 0.48, 0.46], alpha: [0.42, 0], drag: 0.5 },
-  black:    { size: [0.26, 1.45], color: [0.025, 0.022, 0.02], color2: [0.18, 0.17, 0.16], alpha: [1, 0], drag: 0.45 },
-  flame:    { size: [0.26, 0.1], color: [3, 1.1, 0.22], color2: [0.9, 0.16, 0.02], alpha: [1, 0] },
+  grey:     { turb: 0.25, size: [0.18, 0.74], color: [0.26, 0.25, 0.24], color2: [0.5, 0.48, 0.46], alpha: [0.55, 0], drag: 0.5 },
+  black:    { turb: 0.23, size: [0.26, 1.45], color: [0.025, 0.022, 0.02], color2: [0.18, 0.17, 0.16], alpha: [1, 0], drag: 0.45 },
+  flame:    { fire: true, stretch: 0.18, size: [0.34, 0.11], color: [3, 1.1, 0.22], color2: [0.9, 0.16, 0.02], alpha: [1, 0] },
   tip:      { size: [0.13, 0.04], color: [3.4, 2.1, 0.7], alpha: [1, 0] },
-  spark:    { size: [0.06, 0.02], color: [7, 4.2, 1.4], alpha: [1, 0], gravity: 7 },
+  spark:    { size: [0.06, 0.02], color: [7, 4.2, 1.4], alpha: [1, 0], gravity: 7, stretch: 0.058 },
   core:     { size: [0.7, 1.3], color: [4, 3.2, 2.2], alpha: [1, 0] },
-  ball:     { size: [0.3, 1], color: [3.2, 1.3, 0.3], color2: [0.7, 0.14, 0.02], alpha: [1, 0], drag: 2.2 },
-  mushroom: { size: [0.45, 2.1], color: [0.035, 0.03, 0.028], color2: [0.3, 0.28, 0.26], alpha: [0.9, 0], drag: 1.1 },
-  blast:    { size: [0.25, 0.85], color: [3.6, 1.5, 0.35], color2: [0.8, 0.15, 0.02], alpha: [1, 0], drag: 2.8 },
+  ball:     { fire: true, size: [0.37, 1.12], color: [3.2, 1.3, 0.3], color2: [0.7, 0.14, 0.02], alpha: [1, 0], drag: 2.2 },
+  mushroom: { turb: 0.32, size: [0.45, 2.1], color: [0.035, 0.03, 0.028], color2: [0.3, 0.28, 0.26], alpha: [0.9, 0], drag: 1.1 },
+  blast:    { fire: true, size: [0.25, 0.85], color: [3.6, 1.5, 0.35], color2: [0.8, 0.15, 0.02], alpha: [1, 0], drag: 2.8 },
   soot:     { size: [0.3, 1.4], color: [0.05, 0.045, 0.04], color2: [0.32, 0.3, 0.28], alpha: [0.8, 0], drag: 1 },
   spice:    { size: [0.3, 1.3], color: [0.86, 0.46, 0.16], color2: [0.8, 0.6, 0.38], alpha: [0.6, 0], drag: 1.6 },
   ring:     { size: [0.5, 1.8], color: [0.6, 0.52, 0.42], color2: [0.74, 0.66, 0.55], alpha: [0.55, 0], drag: 1.8 },

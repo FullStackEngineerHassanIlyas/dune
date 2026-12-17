@@ -110,6 +110,10 @@ html, body, #app, #app * { cursor: var(--cursor, default); }
 .mm-seed input { width: 130px; padding: 6px 8px; font: bold 15px Consolas, "Courier New", monospace; color: #ffb52e; background: #120c06; border: 2px solid #8e6843; border-radius: 3px; }
 .mm-seed input::placeholder { color: #6e5a3c; font-weight: normal; }
 .mm-seed input:focus { outline: none; border-color: #ffd24a; }
+.mm-seed input[aria-invalid="true"] { border-color: #ff926a; }
+.dm-control:has(input[aria-invalid="true"]) small { color: #ffac88; }
+.dm-seg button:focus-visible, .mm-house:focus-visible { outline: 2px solid #fff2bb; outline-offset: -4px; }
+.page-skirmish [data-focus] { scroll-margin-bottom: 64px; }
 .game-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: #000; }
 
 @media (max-width: 620px) {

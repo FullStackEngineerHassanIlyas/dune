@@ -43,6 +43,7 @@ test('short-lived flashes are drawn at least once even at low frame rates', () =
   pool.emit({ x: 0, y: 0, z: 0, life: 0.04, size: [1, 1], color: [1, 1, 1], alpha: [1, 0] });
   pool.update(1 / 15);
   assert.equal(pool.mesh.count, 1, 'drawn in the frame it was born');
+  assert.ok(pool.alphaAttr.array[0] > 0.5, 'the first frame is bright even if longer than the flash');
   pool.update(1 / 15);
   assert.equal(pool.n, 0);
 });
@@ -191,4 +192,19 @@ test('Low throws fewer particles than High for the same explosion', () => {
   low.explosion(0, 0, 0, 'large');
   high.explosion(0, 0, 0, 'large');
   assert.ok(low.glow.n + low.smoke.n < (high.glow.n + high.smoke.n) / 2);
+});
+
+test('ground blasts carry a pressure front in the glow pool, air bursts do not', () => {
+  const fx = new Effects(new THREE.Scene(), { particles: 1500, flashLights: 1 });
+  fx.explosion(1, 0, 1, 'medium', 'sand');
+  fx.explosion(3, 4, 5, 'medium', null);
+  const peak = fx.lights[0].light.intensity;
+  fx.update(0.05);
+  const fronts = () => Array.from({ length: fx.glow.n }, (_, i) => i).filter(i => fx.glow.mesh.instanceMatrix.array[i * 16 + 8] === 2);
+  assert.equal(fronts().length, 1);
+  assert.equal(fx.glow.pos[fronts()[0] * 3], 1);
+  assert.ok(fx.lights[0].light.intensity > 0 && fx.lights[0].light.intensity < peak);
+  fx.update(0.26);
+  assert.equal(fronts().length, 0);
+  fx.dispose();
 });

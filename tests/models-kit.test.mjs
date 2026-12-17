@@ -78,3 +78,41 @@ test('hidden handles collapse to zero scale', () => {
 test('every material key resolves outside the browser', () => {
   for (const key of Object.values(MAT)) assert.ok(getMaterial(key));
 });
+
+test('frustum culling packs colour, damage and treads with the right pose across camera moves', () => {
+  const b = new ModelBuilder('tank');
+  b.add(MAT.HOUSE, box(1, 1, 1));
+  b.add(MAT.TREAD, box(1, 0.2, 1));
+  const model = new InstancedModel(b.build({ radius: 0.6 }), new THREE.Scene(), { damageable: true });
+  const far = model.add(), near = model.add();
+  far.matrix.makeTranslation(40, 0, 0);
+  near.matrix.makeTranslation(1, 0, 0);
+  near.params.damage = 0.5;
+  near.params.tread = 0.75;
+  near.color.set(0xff0000);
+  const [body, tracks] = model.meshes;
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 30);
+  const aim = x => {
+    camera.position.set(x, 0, 10);
+    camera.updateMatrixWorld();
+    model.update(new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
+  };
+  aim(0);
+  assert.equal(body.count, 1);
+  assert.equal(body.instanceMatrix.array[12], 1);
+  assert.equal(body.instanceColor.getY(0), 0);
+  assert.equal(model.damage.array[0], 128);
+  assert.equal(tracks.geometry.attributes.aTread.array[0], 0.75);
+  assert.equal(near.slot, 1, 'logical handles stay in place');
+  aim(40);
+  assert.equal(body.count, 1);
+  assert.equal(body.instanceMatrix.array[12], 40);
+  assert.equal(body.instanceColor.getY(0), 1);
+  assert.equal(model.damage.array[0], 0);
+  assert.equal(tracks.geometry.attributes.aTread.array[0], 0);
+  far.visible = false;
+  aim(40);
+  assert.equal(body.count, 0);
+  assert.equal(tracks.count, 0);
+  model.dispose();
+});
