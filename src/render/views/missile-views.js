@@ -20,22 +20,29 @@ export const launchLift = (p) => (p.projectile === 'deathHand' ? 0.5 : 0.35) + (
 
 /**
  * Where shot `p` is at `alpha` between ticks, written into `out`: its position (x, y, z), the unit vector
- * of its flight (dx, dy, dz) and its speed along that path. A shot leaves 0.35 above the ground (the Death
- * Hand 0.5) plus its gun's altitude and comes down 0.2 above its target plus the target's altitude, over its arc.
+ * of its flight (dx, dy, dz) and its speed along that path. If the launch was unseen or skipped,
+ * use the default lift. A drawn barrel supplies its own position and elevation.
  */
-export function shotPoint(p, alpha, heightAt, out) {
+export function shotPoint(p, alpha, heightAt, out, launch, unit) {
   const x = p.px + (p.x - p.px) * alpha, z = p.py + (p.y - p.py) * alpha;
   const total = Math.hypot(p.tx - p.sx, p.ty - p.sy) || 1;
   const t = Math.min(1, Math.hypot(x - p.sx, z - p.sy) / total);
-  const from = launchLift(p), to = (p.projectile === 'deathHand' ? 0.5 : 0.2) + (p.toAlt ?? 0);
-  out.x = x;
-  out.z = z;
-  out.y = heightAt(x, z) + from + (to - from) * t + arcHeight(p.projectile, t, total);
+  // Blend out the barrel offset over the original flight. Only a visible unit already
+  // guaranteed a direct hit contributes an offset at the other end. Never move p.
+  const ox = launch ? launch.mx - p.sx : 0, oz = launch ? launch.mz - p.sy : 0;
+  const ex = unit ? unit.x - p.tx : 0, ez = unit ? unit.y - p.ty : 0;
+  out.x = x + ox * (1 - t) + ex * t;
+  out.z = z + oz * (1 - t) + ez * t;
+  const from = launch ? launch.lift : launchLift(p), to = (p.projectile === 'deathHand' ? 0.5 : 0.2) + (p.toAlt ?? 0);
+  out.y = heightAt(out.x, out.z) + from + (to - from) * t + arcHeight(p.projectile, t, total);
   let gx = p.x - p.px, gz = p.y - p.py;   // this tick's step, which follows a homing shot's turns
   if (gx === 0 && gz === 0) { gx = p.tx - p.sx; gz = p.ty - p.sy; }
+  const step = Math.hypot(gx, gz) || 1;
+  gx = gx / step * total + ex - ox;
+  gz = gz / step * total + ez - oz;
   const g = Math.hypot(gx, gz) || 1;
   // d/dt of the quadratic arc. A clamped central difference halved the slope at each end.
-  const rise = (to - from + 4 * (1 - 2 * t) * arcHeight(p.projectile, 0.5, total)) / total;
+  const rise = (to - from + 4 * (1 - 2 * t) * arcHeight(p.projectile, 0.5, total)) / g;
   const n = Math.hypot(1, rise);
   out.dx = gx / g / n;
   out.dz = gz / g / n;
@@ -59,7 +66,7 @@ export class MissileViews {
     this.pt = { x: 0, y: 0, z: 0, dx: 1, dy: 0, dz: 0, speed: 0, travelled: 0 };
   }
 
-  sync(world, alpha, heightAt, seen = () => true) {
+  sync(world, alpha, heightAt, seen = () => true, trails) {
     for (const p of world.projectiles.values()) {
       if (!BODIES.has(p.projectile)) continue;
       const dh = p.projectile === 'deathHand';
@@ -74,7 +81,7 @@ export class MissileViews {
         h.color.set(HOUSES[p.house]?.color ?? 0xffffff);
         this.handles.set(p.id, h);
       }
-      const s = shotPoint(p, alpha, heightAt, this.pt);
+      const s = shotPoint(p, alpha, heightAt, this.pt, trails?.get(p.id));
       const heading = Math.atan2(s.dz, s.dx), pitch = Math.atan2(s.dy, Math.hypot(s.dx, s.dz));
       up.x = -Math.cos(heading) * Math.sin(pitch);
       up.y = Math.cos(pitch);

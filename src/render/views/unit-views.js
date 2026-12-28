@@ -22,6 +22,7 @@ const SLOT_LIFT = 0.106;  // a harvester in a refinery's slot stands on the rais
 const WALL_TOP = 0.36;    // a Saboteur crossing a wall walks on top of it
 const FALL_S = 0.42, LIE_S = 3.2, GONE_S = 1.4, MAX_FALLEN = 48;
 const tipped = new THREE.Matrix4(), squash = new THREE.Matrix4().makeScale(1.35, 0.14, 1.35);
+const axis = new THREE.Vector3(), rock = new THREE.Matrix4();
 const tint = (u) => HOUSES[u.type.colour ?? u.house]?.color ?? 0xffffff;   // Fremen keep their sand colour
 
 /** Height over the ground of a harvester in a refinery's slot at (x, z): up the pad's edge on the way in, down it on the way out. */
@@ -83,7 +84,7 @@ export class UnitViews {
     const color = new THREE.Color(tint(u));
     const handles = [];
     for (let k = 0; k < (u.type.figures ?? 1); k++) { const h = model.add(); h.color.copy(color); handles.push(h); }
-    this.views.set(u.id, { model, handles, color, house: u.house, x: u.x, z: u.y, recoil: 0, visible: true, foot: onFoot(u.move) });
+    this.views.set(u.id, { model, handles, color, house: u.house, x: u.x, z: u.y, recoil: 0, jolt: 0, visible: true, foot: onFoot(u.move) });
   }
 
   destroy(id, v) {
@@ -154,6 +155,27 @@ export class UnitViews {
     if (v) v.recoil = 0.28;
   }
 
+  hit(id) {
+    const v = this.views.get(id);
+    if (v) v.jolt = 0.22;
+  }
+
+  /** A model's rest-pose gun tip, in the same frame as the last drawn hull and turret. */
+  muzzle(id, tip, out) {
+    const v = this.views.get(id);
+    if (v?.heading === undefined) return null;
+    const h = v.handles[0], { turret, barrel } = v.model.def.nodes;
+    out.fromArray(tip);
+    if (barrel) out.x += h.params.barrel;
+    if (turret) {
+      out.x -= turret.pivot[0];
+      out.applyAxisAngle(axis.set(0, 1, 0), h.params.turret);
+      out.x += turret.pivot[0];
+    }
+    out.applyMatrix4(h.matrix);
+    return turret ? v.turret : v.heading;
+  }
+
   pose(u, v, alpha, dt, world = null) {
     if (v.snapTick !== undefined && v.snapTick === world?.tick) alpha = 1;
     // A load is rigidly attached: its own previous pose may still be its spawn/pickup pose.
@@ -176,6 +198,7 @@ export class UnitViews {
     v.inside = !!u.inside && u.alt === undefined;   // held in a building; a load under its Carryall hangs in the open
     v.visible = !this.viewer || !world || unitVisibleTo(world, this.viewer, u);
     v.recoil = Math.max(0, v.recoil - dt);
+    v.jolt = Math.max(0, v.jolt - dt);
     const kick = (v.recoil / 0.28) ** 2;
     if (v.house !== u.house) {
       v.house = u.house;
@@ -222,8 +245,15 @@ export class UnitViews {
       }
       // The suspension takes the kick along the gun axis, independent of chassis facing.
       if (kick && v.model.def.nodes.barrel && !carried) {
+        const yaw = turret - heading, phase = 1 - v.recoil / 0.28;
+        const pitch = Math.sin(phase * Math.PI * 2) * (1 - phase) * 0.065;
+        h.matrix.multiply(rock.makeRotationAxis(axis.set(-Math.sin(yaw), 0, Math.cos(yaw)), pitch));
         h.matrix.elements[12] -= Math.cos(turret) * kick * 0.044;
         h.matrix.elements[14] -= Math.sin(turret) * kick * 0.044;
+      }
+      if (v.jolt && !carried && !air && !foot) {
+        const t = 1 - v.jolt / 0.22;
+        h.matrix.multiply(rock.makeRotationX(Math.sin(t * Math.PI * 2) * (1 - t) * 0.085));
       }
       const p = h.params;
       p.damage = foot ? 0 : scorch(u);

@@ -126,6 +126,7 @@ export class ParticlePool {
     this.phys = new Float32Array(N * 4);   // drag, gravity, turbulence, stretch (seconds of velocity drawn as a streak)
     this.seed = new Float32Array(N);
     this.shape = new Uint8Array(N);
+    this.pinned = new Uint8Array(N);   // streak velocity describes the tail only, the head is already interpolated
     const geo = new THREE.PlaneGeometry(1, 1);
     this.alphaAttr = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2);
     this.alphaAttr.setUsage(THREE.DynamicDrawUsage);
@@ -165,6 +166,7 @@ export class ParticlePool {
     this.phys[f] = t.drag ?? 0; this.phys[f + 1] = t.gravity ?? 0; this.phys[f + 2] = t.turb ?? 0; this.phys[f + 3] = t.stretch ?? 0;
     this.seed[i] = Math.random();
     this.shape[i] = t.front ? 2 : t.fire ? 1 : 0;
+    this.pinned[i] = t.pinned ? 1 : 0;
     return i;
   }
 
@@ -180,6 +182,7 @@ export class ParticlePool {
     this.life[i] = this.life[last];
     this.seed[i] = this.seed[last];
     this.shape[i] = this.shape[last];
+    this.pinned[i] = this.pinned[last];
     this.size.copyWithin(i * 2, last * 2, last * 2 + 2);
     this.col.copyWithin(i * 6, last * 6, last * 6 + 6);
     this.alpha.copyWithin(i * 2, last * 2, last * 2 + 2);
@@ -205,9 +208,11 @@ export class ParticlePool {
         vy += Math.sin(ph * 0.73) * 0.5 * turb * dt;
       }
       vel[p] = vx; vel[p + 1] = vy; vel[p + 2] = vz;
-      pos[p] += vx * dt;
-      pos[p + 1] += vy * dt;
-      pos[p + 2] += vz * dt;
+      if (!this.pinned[i]) {
+        pos[p] += vx * dt;
+        pos[p + 1] += vy * dt;
+        pos[p + 2] += vz * dt;
+      }
       // One-frame tracers and flashes still need a bright first sample below 30 fps.
       const t = this.age[i] <= dt && this.life[i] < 0.12 ? Math.min(0.35, age / this.life[i]) : age / this.life[i];
       const s = this.size[i * 2] + (this.size[i * 2 + 1] - this.size[i * 2]) * t, st = phys[f + 3];
@@ -252,10 +257,11 @@ const T = {
   jet:       { size: [0.18, 0.07], color: [8, 5.5, 2.2], color2: [3, 1.2, 0.3], drag: 6, stretch: 0.082 },
   spark:     { size: [0.05, 0.02], color: [7, 4.5, 1.6], color2: [3, 0.8, 0.1], drag: 1.2, gravity: 7, stretch: 0.062 },
   metal:     { size: [0.045, 0.02], color: [9, 8, 6], color2: [4, 1.6, 0.3], drag: 1.5, gravity: 6, stretch: 0.064 },
-  tracer:    { size: [0.055, 0.05], color: [8, 6.2, 2.6], stretch: 0.042 },
-  shell:     { size: [0.1, 0.08], color: [9, 5, 1.6], stretch: 0.034 },
-  plasma:    { size: [0.13, 0.1], color: [9, 7.5, 5], stretch: 0.03 },
-  flare:     { size: [0.21, 0.1], color: [9, 6, 2.4], color2: [4, 1.4, 0.2], stretch: 0.033 },
+  tracer:    { pinned: true, size: [0.055, 0.05], color: [8, 6.2, 2.6], stretch: 0.042 },
+  shell:     { pinned: true, size: [0.13, 0.075], color: [10, 2.7, 0.36], stretch: 0.05 },
+  wake:      { pinned: true, size: [0.21, 0.12], color: [0.44, 0.115, 0.018], alpha: [0.85, 0], stretch: 1 },
+  plasma:    { pinned: true, size: [0.15, 0.1], color: [9, 7.5, 5], stretch: 0.035 },
+  flare:     { pinned: true, size: [0.25, 0.1], color: [10, 4.8, 1.4], color2: [4, 1.4, 0.2], stretch: 0.033 },
   fireball:  { fire: true, size: [0.55, 1.55], color: [5.2, 2.5, 0.55], color2: [1.8, 0.35, 0.08], drag: 3 },
   core:      { size: [0.8, 1.3], color: [8, 6, 3.4], color2: [4, 1.5, 0.35] },
   ember:     { size: [0.06, 0.03], color: [6, 2.4, 0.5], color2: [1.5, 0.25, 0.02], drag: 0.8, gravity: 2.5, stretch: 0.02 },
@@ -266,9 +272,9 @@ const T = {
   dhFlare:   { size: [0.5, 0.2], color: [9, 5, 2] },
   dhFlash:   { size: [2, 6], color: [8, 5, 2.5] },
 
-  gunSmoke:  { size: [0.2, 0.6], color: [0.36, 0.34, 0.31], alpha: [0.5, 0], drag: 1.5, turb: 0.3 },
+  gunSmoke:  { size: [0.25, 0.78], color: [0.32, 0.27, 0.22], color2: [0.76, 0.72, 0.65], alpha: [0.68, 0], drag: 1.5, turb: 0.3 },
   backblast: { size: [0.16, 0.85], color: [0.74, 0.71, 0.66], color2: [0.62, 0.6, 0.57], alpha: [0.55, 0], drag: 3, turb: 0.5 },
-  trail:     { size: [0.19, 0.66], color: [0.8, 0.78, 0.74], color2: [0.6, 0.59, 0.57], alpha: [0.68, 0], drag: 1.6, turb: 0.45 },
+  trail:     { size: [0.18, 0.62], color: [0.97, 0.89, 0.74], color2: [0.42, 0.40, 0.38], alpha: [0.8, 0], drag: 1.6, turb: 0.45 },
   gasTrail:  { size: [0.12, 0.5], color: [0.4, 0.75, 0.3], alpha: [0.5, 0], drag: 1.2, turb: 0.4 },
   dhSmoke:   { size: [0.25, 1.2], color: [0.82, 0.8, 0.76], color2: [0.6, 0.59, 0.57], alpha: [0.6, 0], drag: 0.8, turb: 0.5 },
   soot:      { size: [0.6, 2.2], color: [0.17, 0.15, 0.13], color2: [0.42, 0.4, 0.38], alpha: [0.78, 0], drag: 1, turb: 0.35 },
@@ -387,9 +393,13 @@ export class Effects {
     else this.glow.spawn(T.tracer, x, y, z, 0, 0, 0, 0.04);
   }
 
-  /** A bullet or shell in flight at (x, y, z) moving by (vx, vy, vz) tiles/s: a glowing streak for one frame. */
-  tracer(x, y, z, vx, vy, vz, weapon = null, kind = 'bullet') {
-    this.glow.spawn(STREAK[weapon] ?? (kind === 'shell' ? T.shell : T.tracer), x, y, z, vx, vy, vz, 0.03);
+  /** Pinned at the sample, stretching back by velocity × span. Use span 1 for an exact segment. */
+  tracer(x, y, z, vx, vy, vz, weapon = null, kind = 'bullet', span) {
+    const t = STREAK[weapon] ?? (kind === 'shell' ? T.shell : T.tracer);
+    const length = span ?? t.stretch;
+    const k = length / t.stretch;
+    if (t === T.shell) this.smoke.spawn(T.wake, x, y, z, vx * length, vy * length, vz * length, 0.055);
+    this.glow.spawn(t, x, y, z, vx * k, vy * k, vz * k, 0.03);
   }
 
   /**
@@ -403,12 +413,12 @@ export class Effects {
     const n = Math.min(12, Math.floor(dist / gap));   // twelve at most in one frame
     const smoke = dh ? T.dhSmoke : kind === 'gas' ? T.gasTrail : T.trail;
     for (let k = 1; k <= n; k++) {
-      const f = (k * gap) / dist, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + (z1 - z0) * f;
-      const life = dh ? rnd(3, 4.5) : kind === 'gas' ? rnd(1, 1.6) : rnd(2.2, 3.4);
+      const f = n === 12 ? k / n : (k * gap) / dist, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, z = z0 + (z1 - z0) * f;
+      const life = dh ? rnd(3, 4.5) : kind === 'gas' ? rnd(1, 1.6) : rnd(1.35, 2.15);
       this.smoke.spawn(smoke, x, y, z, rnd(-0.1, 0.1) - dx * 0.4, rnd(0.02, 0.15), rnd(-0.1, 0.1) - dz * 0.4, life, scale, rnd(0.92, 1.06));
     }
     const back = dh ? 0.42 : 0.16 * scale;
-    this.glow.spawn(dh ? T.dhFlare : kind === 'gas' ? T.gasGlow : T.flare, x1 - dx * back, y1 - dy * back, z1 - dz * back, dx * speed, dy * speed, dz * speed, 0.03, dh ? 1 : scale);
+    if (speed > 0) this.glow.spawn(dh ? T.dhFlare : kind === 'gas' ? T.gasGlow : T.flare, x1 - dx * back, y1 - dy * back, z1 - dz * back, dx * speed, dy * speed, dz * speed, 0.03, dh ? 1 : scale);
     return n < 12 ? n * gap : dist;   // how far along the stretch the trail now reaches (a long frame skips ahead rather than lag)
   }
 
@@ -417,12 +427,16 @@ export class Effects {
    * than the ground (a spray of whatever `surface` it hit: sand, dune, rock, mountain, concrete). weapon: the
    * weapon that fired it, which sizes a rocket's blast.
    */
-  impact(x, y, z, kind, hit, weapon = null, surface = 'sand') {
+  impact(x, y, z, kind, hit, weapon = null, surface = 'sand', soft = false) {
     if (kind === 'rocket') { this.rocketBlast(x, y, z, ROCKET_SCALE[weapon] ?? 1, hit, surface); return; }
     if (kind === 'gas') { this.gasCloud(x, y, z); return; }
     const shell = kind === 'shell';
     if (hit) {
-      for (let k = 0; k < this.count(shell ? 7 : 3); k++) this.glow.spawn(T.metal, x, y, z, rnd(-2, 2), rnd(0.6, 2.4), rnd(-2, 2), rnd(0.15, 0.35));
+      const count = this.count(shell ? 7 : 3);
+      for (let k = 0; k < count; k++) {
+        const a = TAU * (k + Math.random()) / count, speed = shell ? rnd(2.7, 4.4) : rnd(1, 2);
+        this.glow.spawn(T.metal, x, y, z, Math.cos(a) * speed, rnd(0.8, 2.6), Math.sin(a) * speed, rnd(0.15, 0.35));
+      }
       this.glow.spawn(T.flash, x, y, z, 0, 0, 0, 0.05, shell ? 1.2 : 0.5);
       if (shell) {
         for (let k = 0; k < 2; k++) this.glow.spawn(T.fireball, x + rnd(-0.08, 0.08), y, z + rnd(-0.08, 0.08), rnd(-0.3, 0.3), rnd(0.2, 0.6), rnd(-0.3, 0.3), rnd(0.2, 0.35), 0.35);
@@ -431,10 +445,14 @@ export class Effects {
       }
       return;
     }
+    if (!surface) {
+      this.glow.spawn(T.flash, x, y, z, 0, 0, 0, 0.05, shell ? 1 : 0.45);
+      return;
+    }
     tintGround(surface);
     for (let k = 0; k < this.count(shell ? 6 : 2); k++) this.smoke.spawn(CLOD, x, y, z, rnd(-1, 1) * (shell ? 1.3 : 0.8), rnd(1.5, 3) * (shell ? 1.2 : 0.8), rnd(-1, 1) * (shell ? 1.3 : 0.8), rnd(0.35, 0.7), shell ? 1.1 : 0.8);
     for (let k = 0; k < (shell ? this.count(3) : 1); k++) this.smoke.spawn(SPRAY, x + rnd(-0.05, 0.05), y, z + rnd(-0.05, 0.05), rnd(-0.3, 0.3), rnd(0.5, 1.1), rnd(-0.3, 0.3), rnd(0.6, 1.1), shell ? 1.3 : 0.7);
-    if (surface === 'rock' || surface === 'mountain' || surface === 'concrete') for (let k = 0; k < (shell ? 3 : 1); k++) this.glow.spawn(T.spark, x, y, z, rnd(-1.5, 1.5), rnd(0.5, 2), rnd(-1.5, 1.5), rnd(0.12, 0.25));
+    if (!soft && (surface === 'rock' || surface === 'mountain' || surface === 'concrete')) for (let k = 0; k < (shell ? 3 : 1); k++) this.glow.spawn(T.spark, x, y, z, rnd(-1.5, 1.5), rnd(0.5, 2), rnd(-1.5, 1.5), rnd(0.12, 0.25));
     if (shell) {
       this.glow.spawn(T.fireball, x, y + 0.05, z, 0, 0.4, 0, 0.22, 0.3);
       this.smoke.spawn(T.puff, x, y, z, 0, 0.3, 0, rnd(0.9, 1.3), 0.9, 0.95);

@@ -17,6 +17,7 @@ import { Effects } from '../render/effects.js';
 import { Destruction } from '../render/destruction.js';
 import { MissileViews } from '../render/views/missile-views.js';
 import { ShotFx } from '../render/shot-fx.js';
+import { Casings } from '../render/casings.js';
 import { WormViews } from '../render/worm-views.js';
 import { BloomViews } from '../render/bloom-views.js';
 import { nearCamera } from '../render/near-camera.js';
@@ -30,6 +31,7 @@ const BLAST_RADIUS = { small: 0.6, medium: 1, large: 1.8 };
 /** How big a rocket's launch and its mark are, by weapon: Troopers' and Ornithopters' mini-rockets are smaller. */
 const LAUNCH_SCALE = { miniRocket: 0.5, trooperRocket: 0.5 };
 const MARK_SCALE = { miniRocket: 0.65, trooperRocket: 0.65, turretRocket: 0.9 };
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class BattleStage {
   /**
@@ -54,6 +56,8 @@ export class BattleStage {
     this.effects = new Effects(this.root, quality);
     this.missiles = new MissileViews(this.root);
     this.shotFx = new ShotFx(this.effects);
+    this.tip = new THREE.Vector3();
+    this.casings = new Casings(this.root, this.effects.detail < 1 ? 8 : 24);
     const near = (x, z) => nearCamera(x, z, rig.target.x, rig.target.z, rig.distance);
     this.worms = new WormViews(this.root, hf, {
       effects: this.effects, decals: this.terrain.decals, near, onShake,
@@ -80,7 +84,7 @@ export class BattleStage {
   /** One simulation event: its sound, its effect, and what it changes on the ground. */
   onEvent(e, now = performance.now()) {
     if (this.disposed) return;
-    if (!this.catchingUp && this.sound) {
+    if (!this.catchingUp && this.sound && e.type !== 'impact' && e.type !== 'fired') {
       const cue = cueFor(e, this.viewer, this.seenAt);   // no closure per event: a battle raises hundreds a second
       if (cue) this.sound.play(cue.id, cue);   // where it is ({x, z}, none for the interface); the engine varies each effect's pitch itself
     }
@@ -97,6 +101,7 @@ export class BattleStage {
         this.trackFrom.delete(e.id);
         break;
       case 'structureRemoved':
+        this.volley.delete(e.id);
         this.destruction.roofs.delete(e.id);
         break;
       case 'undocked': { // a vanished refinery ejects its load, rather than driving it off the pad
@@ -182,59 +187,106 @@ export class BattleStage {
    */
   onFired(e) {
     if (!this.seen(e.x, e.y)) return;
-    const dir = Math.atan2(e.ty - e.y, e.tx - e.x);
+    let dir = Math.atan2(e.ty - e.y, e.tx - e.x);
     const big = e.projectile !== 'bullet';
-    let x = e.x, z = e.y, lift = 0.45, reach = 0.45, side = 0, alt = 0;
+    let x = e.x, z = e.y, lift = 0.45, reach = 0.45, side = 0, alt = 0, posed = false;
     if (e.kind === 'unit') {
       const u = this.world.units.get(e.id);
       reach = 0.38;
       if (u) {
-        const p = this.unitViews.renderPos(u), def = modelDef(unitModelId(u.typeId)), m = def.muzzle;   // the model's gun tip, turned toward the target
+        const p = this.unitViews.renderPos(u), def = modelDef(unitModelId(u.typeId));
         x = p.x; z = p.z;
         alt = u.alt ?? 0;
-        lift = alt + (m ? m[1] : onFoot(u.move) ? 0.2 : 0.34);
-        if (m) reach = Math.hypot(m[0], m[2]);
+        let m = def.muzzle;
         if (def.muzzles) {
           const k = this.volley.get(e.id) ?? 0;
           this.volley.set(e.id, k + 1);
-          side = def.muzzles[k % def.muzzles.length][2];
+          m = def.muzzles[k % def.muzzles.length];
+        }
+        lift = alt + (m ? m[1] : onFoot(u.move) ? 0.2 : 0.34);
+        if (m) {
+          reach = m[0]; side = m[2];
+          const heading = this.unitViews.muzzle(u.id, m, this.tip);
+          posed = heading !== null;
+          if (posed) dir = heading;
         }
       }
       this.unitViews.recoil(e.id);
-    } else if (e.weapon === 'turretGun') {
-      this.structureViews.recoil(e.id);
-      reach = 0.58;
+    } else if (e.weapon === 'turretRocket' || e.weapon === 'turretGun') {
+      const h = this.structureViews.views.get(e.id)?.handles[0];
+      if (e.weapon === 'turretRocket') {
+        const k = this.volley.get(e.id) ?? 0;
+        this.volley.set(e.id, k + 1);
+        reach = 0.26; side = k % 2 ? 0.37 : -0.37; lift = 0.405;
+      } else {
+        this.structureViews.recoil(e.id);
+        reach = this.world.structures.get(e.id)?.typeId === 'rocketTurret' ? 0.5 : 0.58 + (h?.params.barrel ?? 0);
+        lift = 0.44;
+      }
+      if (h) {
+        dir = -h.params.turret;
+        this.tip.set(reach, lift, side).applyAxisAngle(UP, h.params.turret).applyMatrix4(h.matrix);
+        posed = true;
+      }
     }
-    const c = Math.cos(dir), s = Math.sin(dir);
-    x += c * reach - s * side;
-    z += s * reach + c * side;
-    const ground = this.heightAt(x, z), y = ground + lift, surface = alt > 0.3 ? null : this.surfaceAt(x, z);
+    const c = Math.cos(dir), s = Math.sin(dir), hullX = x, hullZ = z;
+    x = posed ? this.tip.x : x + c * reach - s * side;
+    z = posed ? this.tip.z : z + s * reach + c * side;
+    if (!this.seen(x, z)) return;
+    const ground = this.heightAt(x, z), y = posed ? this.tip.y : ground + lift, surface = alt > 0.3 ? null : this.surfaceAt(x, z);
+    if (e.shotId != null) this.shotFx.start(e.shotId, x, y, z, y - ground);
+    if (this.sound) {
+      const cue = cueFor(e, this.viewer, this.seenAt);
+      if (cue) {
+        if (e.shotId != null) { cue.x = x; cue.z = z; }
+        this.sound.play(cue.id, cue);
+      }
+    }
     if (e.projectile === 'sonic') this.effects.sonic(x, y, z, dir);
     else if (e.projectile === 'rocket' || e.projectile === 'gas') this.effects.launch(x, y, z, dir, ground, surface, LAUNCH_SCALE[e.weapon] ?? 1);
     else if (e.projectile === 'deathHand') this.effects.launch(x, y, z, dir, ground, surface, 2);
     else {
       this.effects.muzzle(x, y, z, big, dir);
       if (big && surface) this.effects.groundBlast(x, ground, z, dir, surface);
+      const rig = this.rig;
+      if (e.kind === 'unit' && (e.weapon === 'cannon' || e.weapon === 'heavyCannon') &&
+          rig.distance <= 24 && nearCamera(hullX, hullZ, rig.target.x, rig.target.z, rig.distance)) {
+        this.casings.eject(hullX, y, hullZ, dir);
+      }
     }
   }
 
   /**
    * A shot landing: sparks off metal or a spray of the ground it hit, and the mark it leaves there — a pock, a
-   * crater, a scorch (terrain marks show even while catching up, like the scorch of an explosion). A hit on a
-   * vehicle or building marks the ground beside it now and then: near misses and the blast's soot.
+   * crater, a scorch (terrain marks show even while catching up, like the scorch of an explosion).
+   * The contact belongs to the impact tick, even when the unit has already moved on or died.
    */
   onImpact(e) {
-    if (!this.seen(e.x, e.y)) return;
-    const surface = this.surfaceAt(e.x, e.y), metal = e.hit && this.struckMetal(e.x, e.y);
-    if (!this.catchingUp) this.effects.impact(e.x, this.heightAt(e.x, e.y) + 0.12 + (e.alt ?? 0), e.y, e.projectile, metal, e.weapon, surface);
+    const { x, y: z } = e.contact ?? e;
+    if (!this.seen(x, z)) return;
+    const surface = e.alt ? null : this.surfaceAt(x, z);
+    const metal = e.hit && (e.target ? e.target !== 'foot' && !e.contact?.worm : this.struckMetal(x, z));
+    if (!this.catchingUp) {
+      const y = this.heightAt(x, z) + (metal ? 0.26 : 0.12) + (e.alt ?? 0);
+      this.shotFx.finish(e, x, y, z, this.seenAt);
+      this.effects.impact(x, y, z, e.projectile, metal, e.weapon, surface, e.hit && !metal);
+      if (metal && e.contact && e.projectile !== 'bullet') this.unitViews.hit(e.contact.id);
+      if (this.sound) {
+        const cue = cueFor(e, this.viewer, this.seenAt, surface);
+        if (cue) this.sound.play(cue.id, cue);
+      }
+    }
     const decals = this.terrain.decals;
     if (e.alt || e.projectile === 'gas' || !decals?.mark) return;   // a burst in the air, or gas, leaves nothing
-    const scale = MARK_SCALE[e.weapon] ?? 1, spread = e.projectile === 'bullet' ? 0.2 : e.projectile === 'shell' ? 0.1 : 0;   // guns that always hit their aim still scatter their marks
-    if (!metal || e.projectile === 'rocket') { decals.mark(e.x + (Math.random() - 0.5) * 2 * spread, e.y + (Math.random() - 0.5) * 2 * spread, e.projectile, surface, scale); return; }
+    if (!metal || e.target || e.projectile === 'rocket') {
+      decals.mark(x, z, e.projectile, surface, MARK_SCALE[e.weapon] ?? 1);
+      return;
+    }
+    // Untyped events have no reliable contact. Retain their occasional nearby marks.
     if (Math.random() > (e.projectile === 'bullet' ? 0.35 : 0.6)) return;
-    const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.3, x = e.x + Math.cos(a) * r, z = e.y + Math.sin(a) * r;
-    if (e.projectile === 'bullet') decals.pock(x, z, this.surfaceAt(x, z));
-    else decals.stamp('scorch', x, z, 0.5, 0.4);
+    const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.3, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    if (e.projectile === 'bullet') decals.pock(px, pz, this.surfaceAt(px, pz));
+    else decals.stamp('scorch', px, pz, 0.5, 0.4);
   }
 
   /**
@@ -256,7 +308,8 @@ export class BattleStage {
     this.blooms.sync(world, dt, this.exploredAt);
     this.structureViews.sync(world, now, alpha, frustum);
     if (dt > 0) this.combatEffects(dt, alpha);
-    this.missiles.sync(world, alpha, this.heightAt, this.seenAt);
+    this.missiles.sync(world, alpha, this.heightAt, this.seenAt, this.shotFx.trails);
+    this.casings.update(dt, this.heightAt, this.seenAt);
     this.ambient(dt, now);
     this.destruction.update(dt);
     this.effects.update(dt);
@@ -347,6 +400,7 @@ export class BattleStage {
     this.blooms.dispose();
     this.structureViews.dispose();
     this.missiles.dispose();
+    this.casings.dispose();
     this.destruction.dispose();
     this.volley.clear();
     this.trackFrom.clear();
