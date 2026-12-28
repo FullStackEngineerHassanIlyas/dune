@@ -109,7 +109,7 @@ export function fireAt(world, from, t, p, dist, stats) {
     accurate: shot.accurate || air, homing: shot.homing || air, target: (shot.accurate || air) && hits && t.kind !== 'tile' ? { kind: t.kind, id: t.id } : null,
     airburst: air && !hits, fromAlt: from.alt ?? 0, toAlt: p.entity?.alt ?? 0, gas: !!shot.gas,
   });
-  world.events.push('fired', { id: from.id, kind: from.kind, house: from.house, weapon: stats.weapon, projectile: shot.projectile, x: from.x, y: from.y, tx: ax, ty: ay });
+  world.events.push('fired', { shotId: id, id: from.id, kind: from.kind, house: from.house, weapon: stats.weapon, projectile: shot.projectile, x: from.x, y: from.y, tx: ax, ty: ay });
 }
 
 /** The Sonic Tank's wave (spec §4.6): a ripple straight out to the weapon's range from the gun, or to the map's edge. */
@@ -169,7 +169,7 @@ export function updateProjectiles(world) {
 function impact(world, p) {
   if (p.deathHand) { world.onDeathHand?.(p); return; }   // palace.js: the cluster blast
   if (p.gas) {   // Deviator gas: a cloud that turns units instead of hurting them
-    world.events.push('impact', { weapon: p.weapon, projectile: p.projectile, x: p.x, y: p.y, hit: false, alt: 0 });
+    world.events.push('impact', { shotId: p.id, weapon: p.weapon, projectile: p.projectile, x: p.x, y: p.y, hit: false, alt: 0 });
     world.onGas?.(p);
     return;
   }
@@ -179,7 +179,10 @@ function impact(world, p) {
   const ground = !p.airburst && !(p.toAlt > 0), tx = Math.floor(p.x), ty = Math.floor(p.y), at = map.inBounds(tx, ty) ? map.idx(tx, ty) : -1;
   if (!victim && ground && at >= 0) victim = world.units.get(map.unit[at]) ?? world.structures.get(map.structure[at]) ?? wormAt(world, p.x, p.y);   // a shot at an aircraft that is gone bursts in the air
   const target = !victim ? null : victim.kind === 'structure' ? 'structure' : !victim.isGround ? 'air' : onFoot(victim.move) ? 'foot' : 'vehicle';   // what the shot sounds on
-  world.events.push('impact', { weapon: p.weapon, projectile: p.projectile, x: p.x, y: p.y, hit: !!victim, target, alt: p.airburst || (victim && victim.kind === 'unit' && !victim.isGround) ? p.toAlt : 0 });
+  // A frame can drain several ticks after damage removes a unit. Snapshot the contact for
+  // presentation only. The original landing point still governs tile effects such as blooms.
+  const contact = victim?.kind === 'unit' ? { id: victim.id, x: victim.x, y: victim.y, worm: victim.move === 'worm' } : null;
+  world.events.push('impact', { shotId: p.id, weapon: p.weapon, projectile: p.projectile, x: p.x, y: p.y, hit: !!victim, target, contact, alt: ground ? 0 : p.toAlt });
   const by = { house: p.house, id: p.sourceId, kind: p.sourceKind };
   if (victim) damage(world, victim, p.damage, by);
   if (ground && at >= 0 && map.bloom[at]) world.onBloomHit?.(at, by);
