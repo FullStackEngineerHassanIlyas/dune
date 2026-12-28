@@ -93,6 +93,7 @@ test('a shot at an aircraft that is gone before it lands bursts in the air', () 
   const hp = silo.hp;
   world.step();
   assert.equal(silo.hp, hp, 'the silo below is not hit');
+  assert.equal(world.events.drain().find(e => e.type === 'impact').alt, c.alt, 'the burst stays above the silo');
 });
 
 test('a homing rocket stops following a unit that is lifted away and lands where it was aimed', () => {

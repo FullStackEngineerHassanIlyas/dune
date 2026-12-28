@@ -11,11 +11,22 @@ const impact = (projectile, hit, target) => cueFor({ type: 'impact', projectile,
 
 test('each kind of target has its own hit sound, and every one of them is synthesized', () => {
   assert.deepEqual(['vehicle', 'air', 'foot', 'structure'].map((t) => impact('bullet', true, t)), ['bulletHit', 'bulletHit', 'bulletSoft', 'bulletChip']);
-  assert.deepEqual(['vehicle', 'foot', 'structure'].map((t) => impact('shell', true, t)), ['hit', 'sandHit', 'hitStructure']);
+  assert.deepEqual(['vehicle', 'foot', 'structure'].map((t) => impact('shell', true, t)), ['hit', 'softHit', 'hitStructure']);
   assert.equal(impact('bullet', false, null), null);
   assert.equal(impact('shell', false, null), 'sandHit');
   assert.equal(impact('bullet', true, undefined), 'bulletHit', 'an older event without a target still sounds');
-  for (const id of ['bulletHit', 'bulletSoft', 'bulletChip', 'hit', 'hitStructure', 'sandHit']) assert.ok(RECIPES[id], id);
+  for (const id of ['bulletHit', 'bulletSoft', 'bulletChip', 'hit', 'hitStructure', 'sandHit', 'rockHit', 'rockBlast', 'softHit']) assert.ok(RECIPES[id], id);
+});
+
+test('dry chips on hard ground, muffled sand on dunes, and no ground sound for an air burst', () => {
+  const miss = (projectile, surface, alt = 0) => cueFor({ type: 'impact', projectile, x: 5, y: 4, hit: false, alt }, 'atreides', seen, surface).id;
+  for (const ground of ['rock', 'concrete', 'mountain']) {
+    assert.equal(miss('shell', ground), 'rockHit');
+    assert.equal(miss('rocket', ground), 'rockBlast');
+    assert.equal(miss('rocket', ground, 1), 'explosionSmall');
+    assert.equal(miss('shell', ground, 1), 'explosionSmall');
+  }
+  for (const ground of ['sand', 'dune']) assert.equal(miss('shell', ground), 'sandHit');
 });
 
 test('an impact says what it struck', () => {

@@ -191,6 +191,7 @@ test('tank and emplacement kick back and settle without moving their simulation 
   const tank = world.spawnUnit('combatTank', 'atreides', 4, 10, { heading: 0 });
   const gun = world.spawnStructure('turret', 'atreides', 5, 7);
   s.prime(0);
+  const restingPitch = s.unitViews.views.get(tank.id).handles[0].matrix.elements[1];
   for (const source of [tank, gun]) {
     s.onEvent({ type: 'fired', kind: source.kind, id: source.id, x: source.x, y: source.y,
       tx: 10, ty: source.y, projectile: 'shell', weapon: source === tank ? 'cannon' : 'turretGun' });
@@ -199,9 +200,165 @@ test('tank and emplacement kick back and settle without moving their simulation 
   const a = s.unitViews.views.get(tank.id).handles[0], b = s.structureViews.views.get(gun.id).handles[0];
   assert.ok(a.params.barrel < 0 && b.params.barrel < 0);
   assert.ok(a.matrix.elements[12] < tank.x);
+  assert.ok(a.matrix.elements[1] > restingPitch, 'the nose lifts as the hull rocks back');
   assert.equal(tank.x, 4.5);
   s.sync(1, 0.3, 320);
   assert.ok(a.params.barrel === 0 && b.params.barrel === 0);
   assert.equal(a.matrix.elements[12], tank.x);
+  assert.equal(a.matrix.elements[1], restingPitch, 'suspension settles to the terrain');
   s.dispose();
+});
+
+test('a moving unit has one impact position for the streak, reaction, decal and sound, even in a long frame', () => {
+  const { world, s, marks } = stage();
+  world.fogOfWar = false;
+  world.spawnUnit('combatTank', 'atreides', 5, 8, { heading: 0 });
+  const trike = world.spawnUnit('trike', 'harkonnen', 9, 8, { heading: Math.PI / 2 });
+  world.issue(trike.house, { type: 'move', ids: [trike.id], x: 9, y: 14 });
+  s.prime(0);
+  const cues = [], events = [];
+  s.sound = { play: (_, cue) => cues.push(cue) };
+  for (let tick = 0; tick < 20 && !events.some(e => e.type === 'impact'); tick++) {
+    world.step();
+    events.push(...world.events.drain());
+  }
+  const fired = events.find(e => e.type === 'fired'), hit = events.find(e => e.type === 'impact');
+  assert.equal(fired.weapon, 'cannon');
+  assert.equal(hit.shotId, fired.shotId);
+  assert.equal(trike.maxHp - trike.hp, 25);
+  assert.ok(Math.abs(trike.y - hit.y) > 0.1, 'unit moved past the original landing point');
+  assert.deepEqual([hit.contact.x, hit.contact.y], [trike.x, trike.y]);
+  world.step();   // the render queue can be several ticks behind
+  s.onEvent(fired);
+  const r = s.shotFx.trails.get(hit.shotId);
+  assert.deepEqual([cues[0].x, cues[0].z], [r.mx, r.mz]);
+  const slot = s.effects.glow.n;
+  s.onEvent(hit);
+  assert.deepEqual(cues[1], { id: 'hit', x: hit.contact.x, z: hit.contact.y });
+  assert.deepEqual([marks[0].x, marks[0].y], [hit.contact.x, hit.contact.y]);
+  s.sync(1, 0.1, 100);
+  const m = s.effects.glow.mesh.instanceMatrix.array, at = slot * 16;
+  assert.ok(Math.abs(m[at + 14] - hit.contact.y) < 1e-5, 'the last trace stops at contact, even at 10 fps');
+  assert.ok(Math.abs(m[at + 12] + m[at + 4] - r.mx) < 1e-5, 'one frame spans the missed flight from the barrel');
+  assert.ok(s.unitViews.views.get(trike.id).jolt > 0);
+  assert.equal(s.shotFx.trails.size, 0);
+  s.dispose();
+});
+
+test('a lethal infantry hit on rock remains soft after the soldier leaves the map', () => {
+  const { world, s } = stage();
+  world.spawnUnit('combatTank', 'atreides', 5, 8, { heading: 0 });
+  const man = world.spawnUnit('soldier', 'harkonnen', 8, 8);
+  for (let i = 0; i < 40 && world.units.has(man.id); i++) world.step();
+  assert.ok(!world.units.has(man.id));
+  const e = world.events.drain().find(e => e.type === 'impact' && e.target === 'foot');
+  const sounds = [];
+  s.sound = { play: id => sounds.push(id) };
+  s.onEvent(e);
+  assert.deepEqual(sounds, ['softHit']);
+  const glow = s.effects.glow;
+  assert.ok(glow.n > 0 && glow.shape.slice(0, glow.n).every(shape => shape !== 0), 'fire and pressure without metal or stone sparks');
+  assert.ok(s.effects.smoke.n > 0);
+  s.dispose();
+});
+
+test('twin pods share their rotated launch points with the rocket body, flash and trail', () => {
+  const { world, s } = stage();
+  const u = world.spawnUnit('missileTank', 'atreides', 6, 6, { heading: 0 });
+  u.turret = u.pturret = Math.PI / 2;
+  s.prime(0);
+  const starts = [];
+  for (const shotId of [1, 2]) {
+    const e = { type: 'fired', kind: 'unit', id: u.id, shotId, projectile: 'rocket', weapon: 'rocket', x: u.x, y: u.y, tx: u.x, ty: 12 };
+    const glow = s.effects.glow;
+    const slot = glow.n;
+    s.onEvent(e);
+    const start = s.shotFx.trails.get(shotId);
+    starts.push(start.mx);
+    assert.ok(Math.abs(glow.pos[3 * slot] - start.mx) < 1e-5);
+    world.projectiles.set(shotId, { ...e, id: shotId, sx: u.x, sy: u.y, px: u.x, py: u.y, y: u.y + 0.5, speed: 10 });
+    s.sync(0, 0.016, 16);
+    const m = s.missiles.handles.get(shotId).matrix.elements;
+    assert.deepEqual(m.slice(12, 15), [start.mx, start.y, start.mz]);
+  }
+  assert.ok(Math.abs(starts[0] - starts[1] - 0.24) < 1e-5);
+  assert.equal(s.casings.n, 0);
+  s.dispose();
+});
+
+test('no hidden contact, sound, casing or trace across a band of fog', () => {
+  const { s, world, marks, particles } = stage();
+  s.viewer = 'atreides';
+  updateFog(world);
+  const fog = world.houses.get(s.viewer).fog;
+  fog.reveal(4, 8, 0);
+  const sounds = [];
+  s.sound = { play: id => sounds.push(id) };
+  s.onEvent({ type: 'fired', kind: 'unit', id: 8, shotId: 2, x: 5.5, y: 8.5, tx: 7, ty: 8, weapon: 'cannon', projectile: 'shell' });
+  s.onEvent({ type: 'impact', shotId: 2, x: 4.5, y: 8.5, contact: { x: 5.5, y: 8.5 }, projectile: 'shell', hit: true, target: 'vehicle' });
+  assert.deepEqual([particles(), s.casings.n, sounds.length, marks.length], [0, 0, 0, 0]);
+  fog.reveal(6, 8, 0);
+  for (const projectile of ['shell', 'rocket']) {
+    s.shotFx.start(1, 4.5, 0.3, 8.5, 0.3);
+    s.shotFx.finish({ shotId: 1, projectile }, 6.5, 0.2, 8.5, s.seenAt);
+    assert.equal(particles(), 0);
+    s.shotFx.update(world, 1, s.heightAt, s.seenAt);
+  }
+  // A diagonal across the corner of a clearing never touches the hidden tile at (6, 8).
+  fog.visible.fill(1);
+  fog.visible[world.map.idx(6, 8)] = 0;
+  s.shotFx.start(3, 4.5, 0.3, 8.5, 0.3);
+  s.shotFx.finish({ shotId: 3, projectile: 'shell' }, 6.5, 0.2, 10.5, s.seenAt);
+  assert.ok(particles() > 0, 'an unseen tile away from the streak does not hide it');
+  s.dispose();
+});
+
+test('an air burst above rock throws no dirt and draws no ground ring', () => {
+  const { s, marks } = stage();
+  s.onEvent({ type: 'impact', projectile: 'rocket', x: 8, y: 6, hit: false, alt: 1.5 });
+  const g = s.effects.glow;
+  assert.ok(g.n > 0);
+  assert.ok(!g.shape.slice(0, g.n).includes(2), 'no pressure front in mid-air');
+  assert.equal(marks.length, 0);
+  s.dispose();
+});
+
+test('a turning rocket turret fires from its drawn pod, even when the queued event points elsewhere', () => {
+  const { s, world } = stage();
+  const turret = world.spawnStructure('rocketTurret', 'atreides', 6, 6);
+  turret.pturret = 0;
+  turret.turret = Math.PI / 2;
+  s.prime(0);
+  s.sync(0, 0.016, 1000);
+  s.onEvent({ type: 'fired', kind: 'structure', id: turret.id, shotId: 5, weapon: 'turretRocket',
+    projectile: 'rocket', x: 6.5, y: 6.5, tx: 6.5, ty: 10 });
+  const start = s.shotFx.trails.get(5);
+  assert.deepEqual([start.mx, start.mz], [6.5 + 0.26, 6.5 - 0.37]);
+  s.dispose();
+});
+
+test('brass tumbles, freezes, bounces, settles and returns to a bounded batch', () => {
+  const { s } = stage(), pool = s.casings;
+  const floor = () => 0, seen = () => true;
+  s.onEvent({ type: 'fired', kind: 'unit', id: 7, x: 4, y: 4, tx: 8, ty: 4, weapon: 'cannon', projectile: 'shell' });
+  assert.equal(pool.n, 1);
+  const p = pool.parts[0], y = p.y;
+  pool.update(0.1, floor, seen);
+  assert.ok(p.y > y);
+  const pose = pool.mesh.instanceMatrix.array.slice();
+  pool.update(0, floor, seen);
+  assert.deepEqual(pool.mesh.instanceMatrix.array, pose);
+  pool.update(0.05, floor, () => false);
+  assert.equal(pool.mesh.count, 0);
+  for (let i = 0; i < 16; i++) pool.update(0.05, floor, seen);
+  assert.ok(p.rest && p.bounced && p.y > 0 && p.y < y);
+  for (let i = 0; i < 100; i++) pool.eject(4, 0.3, 4, 0);
+  assert.equal(pool.n, pool.mesh.instanceMatrix.count);
+  for (let i = 0; i < 30; i++) pool.update(0.05, floor, seen);
+  assert.equal(pool.n + pool.mesh.count, 0);
+  s.rig.distance = 45;
+  s.onEvent({ type: 'fired', kind: 'unit', id: 7, x: 4, y: 4, tx: 8, ty: 4, weapon: 'cannon', projectile: 'shell' });
+  assert.equal(pool.n, 0, 'no brass at distant zoom');
+  s.dispose();
+  assert.equal(pool.mesh.parent, null);
 });

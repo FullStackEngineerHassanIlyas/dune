@@ -455,6 +455,27 @@ export const RECIPES = {
       [grit(d, 3200, 0.12, 2400, 0.9), 0.5, 0.02],
     ], -18);
   },
+  // Dry chips skip off a hard surface. Keep the whole sound in one voice, including
+  // the falling debris, so a volley cannot consume the slots reserved for alerts.
+  rockHit: (d) => out([
+    [crack(d, 1750, 0.003, 2.6), 0.85],
+    [chest(d, d.u(1100, 1450), 400, 0.02, 0.055), 0.9],
+    [thump(195, 78, 0.012, 0.05), 0.6],
+    [grit(d, 1300, 0.09, 2900, 1.8), 0.65, 0.016],
+    [grit(d, 125, 0.05, 1400, 2), 0.45, 0.065],
+  ], -19, 0.26),
+  rockBlast: (d) => out([
+    [pop(d), 0.9], [blast(d, 5400, 520, 0.09, 0.15), 1],
+    [thump(d.u(125, 155), 52, 0.026, 0.11), 0.95],
+    [rumble(d, 245, 0.13), 0.5, 0.02],
+    [grit(d, 1800, 0.11, 3100, 1.4), 0.7, 0.035],
+    [grit(d, 180, 0.09, 1200, 2), 0.45, 0.12],
+  ], -14, 0.49),
+  softHit: (d) => out([
+    [thud(d), 0.85],
+    [chest(d, d.u(750, 950), 270, 0.014, 0.035, 1.25), 0.7],
+    [blast(d, 1500, 350, 0.012, 0.045), 0.45, 0.008],
+  ], -22),
   sandHit: (d) => out([   // a shell burying itself in sand: a dull whump and a spray of sand pattering down
     [thump(d.u(105, 135), 55, 0.015, 0.06), 0.6],
     [blast(d, 2400, 350, 0.03, 0.08), 0.8],
@@ -743,7 +764,7 @@ function loop(a, seconds, lufs) {
 }
 
 /** How many seeded variations each sound has; the engine picks one at random per play. */
-export const VARIANTS = { wind: 2, rifle: 4, mg: 4, cannon: 3, heavyCannon: 3, rocket: 3, rocketFly: 2, sonic: 2, gas: 2, hit: 3, hitStructure: 2, sandHit: 3, bulletHit: 4, bulletSoft: 2, scream: 4, bulletChip: 2, explosionSmall: 3, explosionMedium: 2, explosionLarge: 2, debris: 3, collapse: 2, crush: 3, clunk: 3, slab: 2, ratchet: 2, weld: 3, click: 2 };
+export const VARIANTS = { wind: 2, rifle: 4, mg: 4, cannon: 3, heavyCannon: 3, rocket: 3, rocketFly: 2, sonic: 2, gas: 2, hit: 3, hitStructure: 2, sandHit: 3, rockHit: 2, rockBlast: 2, softHit: 2, bulletHit: 4, bulletSoft: 2, scream: 4, bulletChip: 2, explosionSmall: 3, explosionMedium: 2, explosionLarge: 2, debris: 3, collapse: 2, crush: 3, clunk: 3, slab: 2, ratchet: 2, weld: 3, click: 2 };
 export const variants = (id) => VARIANTS[id] ?? 1;
 
 /** Variation v of sound `id`: the same samples every time. */
